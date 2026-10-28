@@ -1,0 +1,15 @@
+Cam-side bench fade fix (TrainScene) — after shots
+================================================
+Problem: solid grey longitudinal benches on cam-side (+X) read as a door
+blocker in Store ¾ camera (frames 02/03/06); yellow tactile / open door
+silhouette hard to read.
+
+Fix (#1 refined): cam-side benches no longer draw the full solid stack
+(body + backrest + glass). They use the same fade set as rails
+(steelFade / wallGreyFade) as a thin cushion + slim kick only, plus faded
+end poles. Far-side benches stay solid. Sim.addBench collision unchanged.
+
+Verify: npm run build && npx vite preview --port 4174
+Then: URL=http://127.0.0.1:4174/?debug=1 OUT=store/screenshots/_bench-fix \
+  node /tmp/capture-bench-fix.mjs
+Or play any mid level and look at open door bays from the default camera.

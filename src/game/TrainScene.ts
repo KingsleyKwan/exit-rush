@@ -178,10 +178,12 @@ export class TrainScene {
     wallGrey: new THREE.MeshLambertMaterial({ color: 0xd5dae0 }),
     red: new THREE.MeshLambertMaterial({ color: HCR_RED }),
     steel: new THREE.MeshPhongMaterial({ color: HCR_SILVER, specular: 0x9aa3ad, shininess: 70 }),
-    // Camera sits on +X; these sit between the lens and the player. Own mats so benches stay solid.
-    // Cam-side rails sit between lens and player — keep a faint silhouette, never a white glare bar over FTUE tips.
+    // Camera sits on +X; these sit between the lens and the player / open doors.
+    // Own mats so far-side benches stay solid; cam-side rails + benches share the fade set.
+    // Keep a faint silhouette — never a solid grey bar over open door bays / Store camera angles.
     steelFade: new THREE.MeshPhongMaterial({ color: HCR_SILVER, specular: 0x6a7380, shininess: 18, transparent: true, opacity: 0.11, depthWrite: false }),
     redFade: new THREE.MeshLambertMaterial({ color: HCR_RED, transparent: true, opacity: 0.13, depthWrite: false }),
+    wallGreyFade: new THREE.MeshLambertMaterial({ color: 0xd5dae0, transparent: true, opacity: 0.08, depthWrite: false }),
     glass: new THREE.MeshLambertMaterial({ color: 0xa9d2e6, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }),
     window: new THREE.MeshLambertMaterial({ color: 0x1d2631 }),
     yellow: new THREE.MeshLambertMaterial({ color: 0xf2c230 }),
@@ -754,18 +756,33 @@ export class TrainScene {
     }
 
     // Benches: only between-bay wall segments (same rule as sim). Long fill, tiny margin.
+    // Cam-side (sx===1): faint x-ray seat only (same fade set as rails). Full solid grey + glass
+    // stack read as a door blocker in Store ¾ view (frames 02/03/06). Skip thick body / backrest /
+    // partitions on cam-side so open door + yellow tactile stay readable; keep a thin cushion so
+    // seated agents do not float. Far-side stays solid. Sim collision unchanged (Sim.addBench).
     const BENCH_MARGIN = 0.06;
     const BENCH_FILL = 0.96;
     const betweenBaySegs: [number, number][] = [];
     for (let i = 0; i < bays.length - 1; i++) betweenBaySegs.push([bays[i] + dh, bays[i + 1] - dh]);
     const aislePoleZs: number[] = [];
     for (const sx of [-1, 1] as const) {
+      const camSide = sx === 1;
       for (const [z0, z1] of betweenBaySegs) {
         const avail = z1 - z0 - 2 * BENCH_MARGIN;
         if (avail < 0.5) continue;
         const len = avail * BENCH_FILL;
         const cz = (z0 + z1) / 2;
         if (sx === -1) aislePoleZs.push(cz);
+        if (camSide) {
+          // Thin faded cushion + slim kick only — no stacked volumes that bake opacity over the door.
+          b.box(M.steelFade, 0.72, 0.04, len + 0.02, sx * 1.59, 0.4, cz);
+          b.box(M.wallGreyFade, 0.55, 0.08, len * 0.92, sx * 1.62, 0.22, cz);
+          for (const ez of [-len * 0.48, len * 0.48]) {
+            const z = cz + ez;
+            b.add(M.steelFade, new THREE.CylinderGeometry(0.022, 0.022, 2.3, 10), sx * 1.24, 1.15, z);
+          }
+          continue;
+        }
         b.box(M.wallGrey, 0.7, 0.36, len, sx * 1.62, 0.18, cz);
         b.box(M.red, 0.02, 0.12, len, sx * 1.265, 0.08, cz);
         b.box(M.steel, 0.8, 0.07, len + 0.02, sx * 1.59, 0.4, cz);
@@ -776,9 +793,7 @@ export class TrainScene {
           const z = cz + ez;
           b.box(M.glass, 0.72, 1.05, 0.02, sx * 1.6, 1.0, z);
           b.box(M.red, 0.74, 0.05, 0.05, sx * 1.6, 1.54, z);
-          const poleMat = sx === 1 ? M.steelFade : M.steel;
-          const poleR = sx === 1 ? 0.022 : 0.035;
-          b.add(poleMat, new THREE.CylinderGeometry(poleR, poleR, 2.3, 10), sx * 1.24, 1.15, z);
+          b.add(M.steel, new THREE.CylinderGeometry(0.035, 0.035, 2.3, 10), sx * 1.24, 1.15, z);
         }
       }
     }
