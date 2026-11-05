@@ -1,6 +1,6 @@
 # Balance — v0.7.0 (history below)
 
-> **Live SP (v0.8.8 / v0.8.6):** 1 skill point per 5 first clears, max 20 (`LEVELS_PER_SKILL_POINT`). The "earned" bot below is still the old **id − 1** power spread. Do not retune bands to the new point count.
+> **Live SP (clear UX):** 1 skill point per 15 best stars (`STARS_PER_SKILL_POINT`), max ~20 if every station is 3★ (300/15). The "earned" bot below is still the old **id − 1** power spread. Do not retune bands to the new point count.
 
 ## v0.7.0 — 100 levels, 1 SP per clear, bosses
 

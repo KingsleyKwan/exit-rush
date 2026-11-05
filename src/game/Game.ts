@@ -36,8 +36,8 @@ import { IS_STORE_BUILD } from './platform';
 import { resolveSpellBar, trialSpellState } from './SpellTree';
 import { initEntitlements, entitlements } from './entitlements';
 import { warmCharPortraits } from './charPortraits';
-import { earnedFromProgress, progressOf, recordClear, recordClearMeta, spentOf, syncTopLevelProgress, shouldFtueHold } from './storage';
-import { clearElapsed, starsForClear, SP_PER_STAR } from './stars';
+import { earnedFromProgress, progressOf, recordClear, recordClearMeta, spentOf, sumStarsOfProgress, syncTopLevelProgress, shouldFtueHold } from './storage';
+import { clearElapsed, starsForClear, STARS_PER_SKILL_POINT } from './stars';
 import { submitLocalClear, localRank } from './leaderboard';
 import { playClearWipe } from '../ui/clearWipe';
 import type { IntroKind } from './intros';
@@ -82,7 +82,7 @@ export interface ClearResult {
   bestStars?: number;
   /** Best clear time for this level after the clear. */
   bestTime?: number;
-  /** Skill points gained this clear (star delta × SP_PER_STAR). */
+  /** Skill points gained this clear (crossings of every 15 best stars). */
   spGained?: number;
   /** Local Top10 rank after submit (1–10), or 0. */
   lbRank?: number;
@@ -1229,8 +1229,13 @@ export class Game {
       noteTechResult(this.save, id, true, timeLeft, timer, first, this.sim?.player.consumables);
     }
     const coins = techRun ? Math.max(0, coinBalance(this.save) - coinsBefore) : 0;
-    // Hero/mage: SP from star improvements only. Tech keeps coins.
-    const gained = !techRun ? meta.spDelta * SP_PER_STAR : 0;
+    // Hero/mage: +1 SP each time best-star total crosses another multiple of 15.
+    let gained = 0;
+    if (!techRun && meta.spDelta > 0) {
+      const sumAfter = sumStarsOfProgress(progressOf(this.save));
+      const sumBefore = Math.max(0, sumAfter - meta.spDelta);
+      gained = Math.floor(sumAfter / STARS_PER_SKILL_POINT) - Math.floor(sumBefore / STARS_PER_SKILL_POINT);
+    }
     const awarded = gained > 0;
     if (awarded) {
       if (this.save.character === 'mage') {

@@ -6,7 +6,7 @@ Assassin’s Creed Valhalla–style **constellation**: three coloured arms from 
 
 | Rule | Value |
 |------|-------|
-| Skill point | **1 per 5 first clears** (`LEVELS_PER_SKILL_POINT`). Replays award **0**. |
+| Skill point | **1 per 15 best stars** (`STARS_PER_SKILL_POINT`). Same-star replays award **0**. |
 | Max from content | 100 levels → **20** points |
 | One skill | **1 point**. Power lands on the next node: 10 / 20 / 30 / 40 / 50 / 60. Branch power still tops out at **60** (`BRANCH_FILL`). |
 | Ultimate | **1 point** after the branch is full. Power stays 60; the ultimate is a flag. |
@@ -19,9 +19,9 @@ Hint line under the tree title: 「每 5 關得 1 點。每個技能用 1 點。
 
 The learn button on each arm spends 1 point and names the next skill. Tapping a node only shows its effect.
 
-**Points are derived, not stored.** On load, spare points are *earned − skills bought*. Earned is `floor(distinct first clears / 5)`. Each 10 power in a branch is one skill; an ultimate is one skill. Power left over below the next 10 (an old save) is kept until respec and does not count as an extra skill. If a build bought more skills than it now earns, that build is **fully refunded**, and the one-time notice 「技能點已重新計算 — 請重新配點 / Skill points recalculated — please re-allocate」 shows.
+**Points are derived, not stored.** On load, spare points are *earned − skills bought*. Earned is `floor(sum of best stars / 15)`. Each 10 power in a branch is one skill; an ultimate is one skill. Power left over below the next 10 (an old save) is kept until respec and does not count as an extra skill. If a build bought more skills than it now earns, that build is **fully refunded**, and the one-time notice 「技能點已重新計算 — 請重新配點 / Skill points recalculated — please re-allocate」 shows.
 
-A first-time player facing a boss has `floor((level − 1) / 5)` points: L20 → 3, L40 → 7, L60 → 11, L80 → 15. Three points is power 30, so L20 is still worn down without a T3 counter (power 40 needs 4 points, first available after 20 clears). A focused branch reaches power 60 and the ultimate after 35 first clears (see [`BOSSES.md`](BOSSES.md)). Katie's book still holds 10 spells; extra points sit spare once the book is full.
+A first-time player with 1★ each clear has `floor((level − 1) / 15)` points: L16 → 1, L31 → 2, L46 → 3. Three-star clears accelerate the bank. Katie's book still holds 10 spells; extra points sit spare once the book is full.
 
 The balance bot's "earned" spread is still one point of **branch power** per earlier level. That fixture is not this currency. Do not retune it so the win-rate bands match the new point count.
 

@@ -119,13 +119,13 @@ export interface SaveData {
   displayName: string;
   /** True once the first-run rename sheet was shown (confirm or skip). */
   renameSeen: boolean;
-  /** One-shot notice after SP was migrated to best-star sum. */
+  /** One-shot notice after SP was migrated to floor(best stars / 15). */
   starsSpNotice: boolean;
 }
 
-/** @deprecated Kept for old comments / tests; SP now comes from best stars. */
+/** @deprecated Kept for old comments / tests; SP is floor(best stars / 15). */
 export const SP_PER_CLEAR = 1;
-/** @deprecated Replaced by best-star sum (see SP_PER_STAR in stars.ts). */
+/** @deprecated Replaced by floor(best stars / 15) (see STARS_PER_SKILL_POINT). */
 export const LEVELS_PER_SKILL_POINT = 5;
 export const LOADOUT_SLOTS = 3;
 
@@ -247,26 +247,31 @@ function upgradeBar(ids: readonly string[], known: readonly string[]): string[] 
  * so normalizeSave must use bestStars instead.
  */
 export function earnedFrom(cleared: readonly number[]): number {
-  // Legacy signature: if callers pass only cleared ids without stars, treat as 1★ each.
-  return Math.floor(new Set(cleared).size) * SP_PER_CLEAR;
+  // Legacy: each cleared id counts as 1★, then floor(/15) like live SP.
+  return Math.floor(new Set(cleared).size / 15);
 }
 
-/** Hero/mage earned SP from a character's bestStars map. */
-export function earnedFromProgress(p: Pick<CharRunProgress, 'bestStars' | 'cleared'>): number {
+/** Total clamped best stars for a character (cleared + orphan keys). */
+export function sumStarsOfProgress(p: Pick<CharRunProgress, 'bestStars' | 'cleared'>): number {
   let sum = 0;
   const stars = p.bestStars ?? {};
+  const seen = new Set<string>();
   for (const id of p.cleared) {
     const k = String(id);
+    seen.add(k);
     const s = stars[k];
     sum += typeof s === 'number' && Number.isFinite(s) ? Math.min(3, Math.max(0, Math.floor(s))) : 1;
   }
-  // Also count star keys not yet mirrored into cleared (should not happen).
   for (const [k, v] of Object.entries(stars)) {
-    const id = Number(k);
-    if (!Number.isFinite(id) || p.cleared.includes(id)) continue;
+    if (seen.has(k)) continue;
     if (typeof v === 'number' && Number.isFinite(v) && v > 0) sum += Math.min(3, Math.floor(v));
   }
   return sum;
+}
+
+/** Hero/mage earned SP: floor(best-star sum / 15). */
+export function earnedFromProgress(p: Pick<CharRunProgress, 'bestStars' | 'cleared'>): number {
+  return Math.floor(sumStarsOfProgress(p) / 15);
 }
 /** Re-derive `points` from earned − spent; refund everything if over-spent. Returns [state, wasRefunded]. */
 export function reconcileSlot(s: SkillState, earned: number): [SkillState, boolean] {
@@ -618,7 +623,7 @@ export function normalizeSave(parsed: Partial<SaveData> | null | undefined): Sav
     progress = { hero: heroProg, mage: fromMarks('mage'), tech: fromMarks('tech') };
   }
 
-  // Detect one-shot SP migration from floor(clears/5) → best-star sum.
+  // Detect one-shot SP migration from floor(clears/5) → floor(best stars / 15).
   const legacyHeroSp = Math.floor(progress.hero.cleared.length / LEVELS_PER_SKILL_POINT) * SP_PER_CLEAR;
   const starHeroSp = earnedFromProgress(progress.hero);
   const rawHeroBest = (rawProgress && typeof rawProgress === 'object' && rawProgress.hero && typeof rawProgress.hero === 'object')

@@ -12,7 +12,7 @@ export const BRANCH_TOTAL = BRANCH_NODES + 1;
 
 /**
  * Skill points (clear UX):
- * - Best stars per level (1–3) sum to earned SP (see SP_PER_STAR). Replays with same stars = +0.
+ * - Every 15 best stars (sum across levels) = 1 SP. Replays with same stars = +0.
  * - One point learns the next skill on a branch (power jumps 10 / 20 / 30 / 40 / 50 / 60).
  * - The ultimate is one more skill after the branch is full.
  */
@@ -435,7 +435,7 @@ export function nextNodeAt(filled: number): number | null {
 
 // ------------------------------------------------------------------ v0.7 respec + loadouts
 
-/** Skill points earned by the active character (sum of best stars × SP_PER_STAR). */
+/** Skill points earned by the active character (floor(best-star sum / 15)). */
 export function earnedPoints(save: SaveData): number {
   return earnedFromProgress(progressOf(save));
 }

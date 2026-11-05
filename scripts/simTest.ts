@@ -768,41 +768,43 @@ function counterTests(): CounterResult[] {
     push('Save key migration', okA && okB && okC, `moved [${movedA.join(', ')}]; new key wins=${okB}; no-op=${okC}`);
   }
   {
-    // Clear UX: SP = sum of best stars (migrated clears default to 1★ each).
+    // Clear UX: SP = floor(best-star sum / 15); migrated clears default to 1★ each.
     const ids = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
-    const rate = earnedFrom(ids(4)) === 4 && earnedFrom(ids(5)) === 5 && earnedFrom(ids(10)) === 10 && earnedFrom(ids(100)) === 100;
-    // 5 clears → 5 SP. Skills costing 9 over-spend → full refund + notice.
+    const rate = earnedFrom(ids(4)) === 0 && earnedFrom(ids(14)) === 0 && earnedFrom(ids(15)) === 1
+      && earnedFrom(ids(29)) === 1 && earnedFrom(ids(30)) === 2 && earnedFrom(ids(100)) === 6;
+    // 5 clears → 0 SP. Skills costing 9 over-spend → full refund + notice.
     const old = normalizeSave({ version: 1, cleared: ids(5), skills: { str: 60, spd: 15, sta: 14, ultStr: true, ultSpd: false, ultSta: false, points: 0 } } as unknown as Partial<SaveData>);
-    const okOld = old.skills.points === 5 && spentPoints(old.skills) === 0 && old.respecNotice && old.activeLoadout === 0 && old.loadouts.length === 3;
-    // 40 clears → 40 SP. Skills at 20 and 10 cost 3 → 37 spare.
-    const fit = normalizeSave({ version: 1, cleared: ids(40), skills: { str: 20, spd: 10, sta: 0, ultStr: false, ultSpd: false, ultSta: false, points: 90 } } as unknown as Partial<SaveData>);
-    const okFit = fit.skills.str === 20 && fit.skills.spd === 10 && fit.skills.points === 37 && !fit.respecNotice && fit.loadouts[0].str === 20;
-    const oneTap = spendPoint({ ...fit.skills, points: 1, str: 0 }, 'str');
+    const okOld = old.skills.points === 0 && spentPoints(old.skills) === 0 && old.respecNotice && old.activeLoadout === 0 && old.loadouts.length === 3;
+    // 45 clears → 3 SP. Skills at 20 and 10 cost 3 → 0 spare (exact).
+    const fit = normalizeSave({ version: 1, cleared: ids(45), skills: { str: 20, spd: 10, sta: 0, ultStr: false, ultSpd: false, ultSta: false, points: 90 } } as unknown as Partial<SaveData>);
+    const okFit = fit.skills.str === 20 && fit.skills.spd === 10 && fit.skills.points === 0 && !fit.respecNotice && fit.loadouts[0].str === 20;
+    const oneTap = spendPoint({ ...defaultSkills(), points: 1, str: 0 }, 'str');
     const okTap = oneTap.str === 10 && oneTap.points === 0;
-    push('SP economy + migration', rate && okOld && okFit && okTap, `clears→stars SP; 100 → 100; over-spent refund ${old.skills.points} notice=${old.respecNotice}; kept 20/10 spare ${fit.skills.points}; one tap str=${oneTap.str}`);
-    // 80 clears → 80 SP. Six taps fill speed, seventh ultimate, eighth strength → 72 spare.
-    const sv = normalizeSave({ version: 1, cleared: ids(80) } as Partial<SaveData>);
+    push('SP economy + migration', rate && okOld && okFit && okTap, `15★=1 SP; 100→6; over-spent refund notice=${old.respecNotice}; 45 clears keep 20/10 spare ${fit.skills.points}; one tap str=${oneTap.str}`);
+    // 150 clears → 10 SP. Six taps fill speed, seventh ultimate, eighth strength → 2 spare.
+    const sv = normalizeSave({ version: 1, cleared: ids(150) } as Partial<SaveData>);
+    // Cap: only 100 levels exist in playable set, but cleared ids still count for SP math in normalize.
+    // Use 150 synthetic ids → floor(150/15)=10 SP.
     for (let i = 0; i < 6; i++) sv.skills = spendPoint(sv.skills, 'spd');
     sv.skills = spendPoint(sv.skills, 'spd');
     sv.skills = spendPoint(sv.skills, 'str');
     const spent = spentPoints(sv.skills);
-    const filled = sv.skills.spd === 60 && sv.skills.ultSpd && sv.skills.str === 10 && sv.skills.points === 72;
+    const filled = sv.skills.spd === 60 && sv.skills.ultSpd && sv.skills.str === 10 && sv.skills.points === 2;
     resetActiveLoadout(sv);
-    const okReset = spent === 8 && filled && sv.skills.points === earnedPoints(sv) && sv.skills.points === 80 && !sv.skills.ultSpd && sv.skills.spd === 0;
+    const okReset = spent === 8 && filled && sv.skills.points === earnedPoints(sv) && sv.skills.points === 10 && !sv.skills.ultSpd && sv.skills.spd === 0;
     push('Respec (reset)', okReset, `spent ${spent} (6 speed + ult + 1 strength) → refund to ${sv.skills.points}/${earnedPoints(sv)}`);
-    // Loadouts keep their own skills. 4 speed skills, then 5 stamina skills on the other build.
-    // With star SP, 80 clears → 80 SP; after 4 spd spends spare=76; other slot 5 sta → 75; empty slot keeps 80.
+    // Loadouts: 4 speed then 5 stamina on other build. 150→10 SP; after 4 spd spare=6; other 5 sta → 5; empty keeps 10.
     for (let i = 0; i < 4; i++) sv.skills = spendPoint(sv.skills, 'spd');
     switchLoadout(sv, 1);
     for (let i = 0; i < 5; i++) sv.skills = spendPoint(sv.skills, 'sta');
     const m2 = modifiersFromSkills(sv.skills);
     switchLoadout(sv, 0);
     const m1 = modifiersFromSkills(sv.skills);
-    const back = sv.skills.spd === 40 && sv.skills.sta === 0 && sv.skills.points === 76 && sv.loadouts[1].sta === 50;
+    const back = sv.skills.spd === 40 && sv.skills.sta === 0 && sv.skills.points === 6 && sv.loadouts[1].sta === 50;
     const differ = JSON.stringify(m1) !== JSON.stringify(m2);
     push('Loadout switch', back && differ && sv.activeLoadout === 0, `slot1 speed 40 (+${sv.skills.points} spare) ↔ slot2 stamina 50; modifiers differ=${differ}`);
     const re = normalizeSave(JSON.parse(JSON.stringify(sv)) as Partial<SaveData>);
-    push('Loadout save round-trip', re.loadouts[1].sta === 50 && re.skills.spd === 40 && re.loadouts[2].points === 80, `slots ${re.loadouts.map((l) => `${l.str}/${l.spd}/${l.sta}+${l.points}`).join(' | ')}`);
+    push('Loadout save round-trip', re.loadouts[1].sta === 50 && re.skills.spd === 40 && re.loadouts[2].points === 10, `slots ${re.loadouts.map((l) => `${l.str}/${l.spd}/${l.sta}+${l.points}`).join(' | ')}`);
   }
 
   // ---------------------------------------------------------------- v0.7 bosses
@@ -1470,12 +1472,13 @@ async function main(): Promise<void> {
     {
       const spentMage = { str: 50, spd: 10, sta: 10, ultStr: true, ultSpd: false, ultSta: false, points: 0 };
       const heroFit = { str: 20, spd: 10, sta: 0, ultStr: false, ultSpd: false, ultSta: false, points: 0 };
-      const ids = Array.from({ length: 40 }, (_, i) => i + 1);
+      // 45×1★ → floor(45/15)=3 SP, enough for str20+spd10.
+      const ids = Array.from({ length: 45 }, (_, i) => i + 1);
       const mig = normalizeSave({
         version: 1,
         lang: 'zh-HK',
         skills: heroFit,
-        highestCleared: 40,
+        highestCleared: 45,
         cleared: ids,
         clears: Object.fromEntries(ids.map((id) => [String(id), 1])),
         quality: 'auto', autoQuality: null, typeIcons: true,
@@ -1489,10 +1492,10 @@ async function main(): Promise<void> {
       } as unknown as SaveData);
       const heroP = progressOf(mig, 'hero');
       const mageP = progressOf(mig, 'mage');
-      if (heroP.cleared.length !== 40) { console.error('081 migrate hero clears', heroP.cleared.length); process.exit(1); }
+      if (heroP.cleared.length !== 45) { console.error('081 migrate hero clears', heroP.cleared.length); process.exit(1); }
       if (heroP.seenBosses.includes(20) !== true) { console.error('081 migrate hero seenBosses'); process.exit(1); }
       if (mig.skills.str !== 20) { console.error('081 hero skills drifted', mig.skills); process.exit(1); }
-      // Mage seeded from clearedWith marks (6, 20) → 2 clears → 2★ SP. Spent skills refund.
+      // Mage seeded from clearedWith marks (6, 20) → 2 clears → floor(2/15)=0 SP. Spent skills refund.
       if (mageP.cleared.length !== 2 || !mageP.cleared.includes(6) || !mageP.cleared.includes(20)) {
         console.error('081 mage clears from marks', mageP.cleared); process.exit(1);
       }
@@ -1505,9 +1508,9 @@ async function main(): Promise<void> {
       recordClear(mig, 99);
       if (progressOf(mig, 'hero').cleared.includes(99)) { console.error('081 mage clear leaked to hero'); process.exit(1); }
       if (!progressOf(mig, 'mage').cleared.includes(99)) { console.error('081 mage clear missing'); process.exit(1); }
-      // Skill points: best stars (1★ per migrated clear). Hero 40 → 40. Mage 3 → 3.
-      if (earnedFromProgress(progressOf(mig, 'hero')) !== 40) { console.error('081 hero SP', earnedFromProgress(progressOf(mig, 'hero'))); process.exit(1); }
-      if (earnedFromProgress(progressOf(mig, 'mage')) !== 3) { console.error('081 mage SP', progressOf(mig, 'mage')); process.exit(1); }
+      // Skill points: floor(best stars / 15). Hero 45 → 3. Mage 3 → 0.
+      if (earnedFromProgress(progressOf(mig, 'hero')) !== 3) { console.error('081 hero SP', earnedFromProgress(progressOf(mig, 'hero'))); process.exit(1); }
+      if (earnedFromProgress(progressOf(mig, 'mage')) !== 0) { console.error('081 mage SP', progressOf(mig, 'mage')); process.exit(1); }
       console.log('save migration per-character progress ok');
       const kept = normalizeSave({
         version: 1,
@@ -1524,7 +1527,8 @@ async function main(): Promise<void> {
         character: 'mage',
         progress: {
           hero: { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] },
-          mage: { cleared: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], clears: {}, highestCleared: 10, seenBosses: [] },
+          // 15×1★ → 1 SP for the mapped w1.
+          mage: { cleared: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], clears: {}, highestCleared: 15, seenBosses: [] },
           tech: { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] },
         },
         mage: {
@@ -1538,7 +1542,7 @@ async function main(): Promise<void> {
         console.error('weather book should be kept as w1', keptSlot);
         process.exit(1);
       }
-      if (keptSlot.str !== 0 || spentOf(keptSlot) !== 1 || keptSlot.points !== 1) {
+      if (keptSlot.str !== 0 || spentOf(keptSlot) !== 1 || keptSlot.points !== 0) {
         console.error('known book spends 1 and drops old power', keptSlot);
         process.exit(1);
       }
@@ -1546,12 +1550,13 @@ async function main(): Promise<void> {
         console.error('dead spell ids should leave the bar', kept.mage.spellBars[0]);
         process.exit(1);
       }
-      const chainIds = Array.from({ length: 100 }, (_, i) => i + 1);
+      // ~10 kept weather nodes need 10 SP → at least 150★.
+      const chainIds = Array.from({ length: 150 }, (_, i) => i + 1);
       const chain = normalizeSave({
         ...kept,
         progress: {
           hero: { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] },
-          mage: { cleared: chainIds, clears: {}, highestCleared: 100, seenBosses: [] },
+          mage: { cleared: chainIds, clears: {}, highestCleared: 150, seenBosses: [] },
           tech: { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] },
         },
         mage: {
