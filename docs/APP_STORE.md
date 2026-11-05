@@ -437,3 +437,7 @@ Description (繁中 draft):
 | Ads hurting reviews / guideline 2.5.18 | Conservative caps (§E), ads rated for the age rating, no ads before the first win, Remove Ads IAP. |
 | Privacy mismatch | Keep the label and policy in sync whenever an SDK is added. |
 | Web build regression | CI Pages build stays unchanged. Run both builds in each PR. |
+
+## Game Center leaderboards
+
+See [GAME_CENTER.md](./GAME_CENTER.md) — per-stage×character online ranks (300 boards via leaderboard sets). Enable the Game Center capability in Xcode before shipping a build that submits scores.

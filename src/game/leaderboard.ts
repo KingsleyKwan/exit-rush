@@ -35,9 +35,10 @@ function writeAll(map: BoardMap): void {
 }
 
 function sortEntries(list: LbEntry[]): LbEntry[] {
+  // Match Game Center encode: stars first, then faster time.
   return [...list].sort((a, b) => {
-    if (a.time !== b.time) return a.time - b.time;
     if (a.stars !== b.stars) return b.stars - a.stars;
+    if (a.time !== b.time) return a.time - b.time;
     return a.at - b.at;
   });
 }
@@ -71,9 +72,10 @@ export function submitLocalClear(
   const idx = list.findIndex((e) => e.name === next.name);
   if (idx >= 0) {
     const prev = list[idx]!;
-    if (next.time < prev.time || (next.time === prev.time && next.stars > prev.stars)) {
-      list[idx] = next;
-    }
+    const better =
+      next.stars > prev.stars
+      || (next.stars === prev.stars && next.time < prev.time);
+    if (better) list[idx] = next;
   } else {
     list.push(next);
   }

@@ -7,6 +7,7 @@ import { modifiersFromSkills } from '../game/SkillTree';
 import { progressOf } from '../game/storage';
 import { formatClearTime } from '../game/stars';
 import { getLocalTop10 } from '../game/leaderboard';
+import { gameCenterAvailable, showOnlineLeaderboard } from '../native/gameCenter';
 import { CHARACTERS } from '../game/charactersDef';
 import { spellById } from '../game/SpellTree';
 import { itemDef, previewCoins } from '../game/techKit';
@@ -397,6 +398,17 @@ export function renderEnd(game: Game, win: boolean): HTMLElement {
   p.querySelector('#btn-lb')?.addEventListener('click', () => {
     const host = p.querySelector('#lb-host');
     if (!host || !game.level) return;
+    const lv = game.level;
+    // Prefer native Game Center online board on iOS.
+    if (gameCenterAvailable()) {
+      void showOnlineLeaderboard(game.save.character, lv.id).then((ok) => {
+        if (!ok) {
+          if (host.querySelector('.lb-panel')) host.innerHTML = '';
+          else host.appendChild(renderLocalLb(game));
+        }
+      });
+      return;
+    }
     if (host.querySelector('.lb-panel')) {
       host.innerHTML = '';
       return;

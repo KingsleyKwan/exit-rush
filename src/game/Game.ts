@@ -39,6 +39,7 @@ import { warmCharPortraits } from './charPortraits';
 import { earnedFromProgress, progressOf, recordClear, recordClearMeta, spentOf, sumStarsOfProgress, syncTopLevelProgress, shouldFtueHold } from './storage';
 import { clearElapsed, starsForClear, STARS_PER_SKILL_POINT } from './stars';
 import { submitLocalClear, localRank } from './leaderboard';
+import { submitOnlineClear } from '../native/gameCenter';
 import { playClearWipe } from '../ui/clearWipe';
 import type { IntroKind } from './intros';
 import type { PassengerKind } from './PassengerTypes';
@@ -1255,6 +1256,8 @@ export class Game {
     const boardName = this.save.displayName.trim() || t().renamePlaceholder;
     submitLocalClear(this.save.character, id, { name: boardName, time: elapsed, stars });
     const rank = localRank(this.save.character, id, boardName);
+    // Fire-and-forget Game Center (iOS). Failures stay silent.
+    void submitOnlineClear(this.save.character, id, stars, elapsed);
     if (id === 1) this.completeFtue();
     this.lastClear = {
       count,

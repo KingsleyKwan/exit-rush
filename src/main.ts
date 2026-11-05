@@ -5,6 +5,7 @@ import { setSaveMirror } from './game/storage';
 import { entitlements, setEntitlementPersister } from './game/entitlements';
 import { hydrateNativeSave, mirrorSaveToNative } from './native/saveBridge';
 import { startNativeShell, syncKeepAwake } from './native/shell';
+import { ensureGameCenter } from './native/gameCenter';
 
 void loadGameFonts();
 
@@ -89,6 +90,7 @@ async function boot(): Promise<void> {
   renderUI(uiRoot, game);
   void startNativeShell(game);
   void entitlements().refresh();
+  void ensureGameCenter();
 
   // First launch stays on the start screen so a new player can see the other characters
   // before Play. The L1 ghost-hand still teaches the drag once they start.

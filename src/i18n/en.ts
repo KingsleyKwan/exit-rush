@@ -375,6 +375,7 @@ export interface Dict {
   lbYou: string;
   lbNotIn: string;
   lbLocal: string;
+  lbOnline: string;
   lbOpen: string;
   lbClose: string;
   crowdBlocked: string;
@@ -562,11 +563,12 @@ export const en: Dict = {
   renameEmpty: 'Type a name first',
   renameEdit: 'Display name',
   lbTitle: '{station} · {character}',
-  lbSub: 'Fastest Top 10 · this device',
+  lbSub: 'Local fastest Top 10 (stars first, then time)',
   lbEmpty: 'Nobody on the board yet — claim first',
   lbYou: 'You',
   lbNotIn: 'Not in Top 10 — now {time}',
   lbLocal: 'Local Top 10',
+  lbOnline: 'Game Center',
   lbOpen: 'Ranks',
   lbClose: 'Close',
   crowdBlocked: 'Vestibule packed — try another gap',
