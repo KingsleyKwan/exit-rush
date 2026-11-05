@@ -25,6 +25,12 @@ export interface LevelDef {
   exam?: boolean;
   /** v0.7: boss level — one oversized "king" per listed type (L20–L90 every 10; all eight at L100). */
   boss?: BossKind[];
+  /** Clear-time ceiling (s) for 2★. Omitted → provisional fraction of timer. */
+  star2?: number;
+  /** Clear-time ceiling (s) for 3★ (must be < star2). */
+  star3?: number;
+  /** Dense immobile vestibule / door-corridor soft-block (P7). */
+  packedCorridor?: boolean;
 }
 
 const normalsOnly = (): LevelDef['mix'] => ({ normal: 10 });
@@ -49,6 +55,8 @@ export const LEVELS: LevelDef[] = [
     flavourZh: '早上人少',
     density: 6,
     timer: 11,
+    star3: 6.2,
+    star2: 8,
     mix: normalsOnly(),
     pressure: 0.08,
     playable: true,
@@ -61,6 +69,8 @@ export const LEVELS: LevelDef[] = [
     flavourZh: '午飯時段',
     density: 6,
     timer: 11,
+    star3: 6.3,
+    star2: 8.1,
     mix: normalsOnly(),
     pressure: 0.10,
     playable: true,
@@ -73,6 +83,8 @@ export const LEVELS: LevelDef[] = [
     flavourZh: '放學潮',
     density: 6,
     timer: 11,
+    star3: 6.4,
+    star2: 8.2,
     mix: normalsOnly(),
     pressure: 0.15,
     playable: true,
@@ -85,6 +97,8 @@ export const LEVELS: LevelDef[] = [
     flavourZh: '放工潮',
     density: 7,
     timer: 11,
+    star3: 6.5,
+    star2: 8.3,
     mix: normalsOnly(),
     pressure: 0.20,
     playable: true,
@@ -97,6 +111,8 @@ export const LEVELS: LevelDef[] = [
     flavourZh: '晚高峰開始',
     density: 7,
     timer: 11,
+    star3: 6.6,
+    star2: 8.4,
     mix: normalsOnly(),
     pressure: 0.25,
     playable: true,
@@ -109,6 +125,8 @@ export const LEVELS: LevelDef[] = [
     flavourZh: '週末購物',
     density: 6,
     timer: 11,
+    star3: 6.5,
+    star2: 8.3,
     mix: mixOf({ luggage: 4 }),
     pressure: 0.29,
     playable: true,
@@ -122,6 +140,8 @@ export const LEVELS: LevelDef[] = [
     flavourZh: '廟會散場',
     density: 6,
     timer: 12,
+    star3: 7,
+    star2: 9,
     mix: mixOf({ luggage: 5 }),
     pressure: 0.38,
     playable: true,
@@ -135,6 +155,8 @@ export const LEVELS: LevelDef[] = [
     flavourZh: '月台踎低黨',
     density: 6,
     timer: 15,
+    star3: 8.5,
+    star2: 11,
     mix: mixOf({ squat: 4 }),
     pressure: 0.35,
     playable: true,
@@ -148,6 +170,8 @@ export const LEVELS: LevelDef[] = [
     flavourZh: '轉車迫爆',
     density: 6,
     timer: 15,
+    star3: 8.8,
+    star2: 11.2,
     mix: mixOf({ stench: 4 }),
     pressure: 0.38,
     playable: true,
@@ -161,6 +185,8 @@ export const LEVELS: LevelDef[] = [
     flavourZh: '金曜傍晚',
     density: 7,
     timer: 15,
+    star3: 9,
+    star2: 11.5,
     mix: mixOf({ stench: 5 }),
     pressure: 0.35,
     playable: true,
@@ -360,6 +386,7 @@ export const LEVELS: LevelDef[] = [
     mix: mixOf({ brat: 4, couple: 4 }),
     pressure: 0.65,
     playable: true,
+    packedCorridor: true,
   },
   {
     id: 26,
@@ -548,6 +575,7 @@ export const LEVELS: LevelDef[] = [
     mix: mixOf({ squat: 2, stench: 1, luggage: 1, brat: 1, loud: 0.5 }),
     pressure: 0.35,
     playable: true,
+    packedCorridor: true,
     boss: ['squat'],
   },
   {
@@ -738,6 +766,7 @@ export const LEVELS: LevelDef[] = [
     mix: mixOf({ family: 2, brat: 2, luggage: 2 }),
     pressure: 0.78,
     playable: true,
+    packedCorridor: true,
   },
   {
     id: 56,
@@ -924,6 +953,7 @@ export const LEVELS: LevelDef[] = [
     mix: mixOf({ couple: 2, luggage: 1.5, stench: 1, brat: 1 }),
     pressure: 0.80,
     playable: true,
+    packedCorridor: true,
     boss: ['couple'],
   },
   {
@@ -1107,6 +1137,7 @@ export const LEVELS: LevelDef[] = [
     mix: mixOf({ squat: 3, stench: 2, luggage: 1.5 }),
     pressure: 0.91,
     playable: true,
+    packedCorridor: true,
     openDoors: 2,
   },
   {
