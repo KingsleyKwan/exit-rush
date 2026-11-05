@@ -51,6 +51,8 @@ score = (3 - stars) × 10_000_000 + round(timeSec × 1000)
 5. Add zh-Hant + en-US localizations (name + formatter suffix optional).
 6. Include new Game Center components in the next App Review submission (first time with an app version).
 
+Apple allows only **100 leaderboards outside sets** — the helper attaches each board to its character set immediately after create.
+
 Helper (creates missing boards via ASC API when run on a machine with the API key):
 
 ```bash
