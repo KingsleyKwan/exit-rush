@@ -70,7 +70,7 @@ export interface GameHooks {
 export interface ClearResult {
   /** How many times this level has now been cleared. */
   count: number;
-  /** Whether this clear awarded skill points (star delta). Tech earns coins instead. */
+  /** Whether this clear awarded skill points (15-star crossings). Tech coins come from best stars. */
   awarded: boolean;
   /** Coins this tech clear added. Absent for hero and mage. */
   coins?: number;

@@ -137,11 +137,8 @@ export function renderPlayHud(game: Game): HTMLElement {
             </div>` : ''}
             ${who === 'tech' && game.level && !game.trial ? (() => {
               const prev = previewCoins(game.save, game.level.id);
-              const bits = [
-                prev.first ? `+${prev.first}` : '',
-                prev.fast ? dict.fastExit : '',
-              ].filter(Boolean).join(' · ');
-              return `<div class="coin-chip" id="m-coins">${icon('star', 'xs')}<b><span class="meter-label">${dict.hudCoins}</span>${bits ? ` ${bits}` : ''}</b><small>${fmt(dict.replayCoins, { n: prev.replaysLeft })}</small></div>`;
+              const bits = prev.first ? `+${prev.first}` : dict.coinStarsMaxed;
+              return `<div class="coin-chip" id="m-coins">${icon('star', 'xs')}<b><span class="meter-label">${dict.hudCoins}</span> ${bits}</b><small>${dict.coinFromStars}</small></div>`;
             })() : ''}
             <div class="meter timer" id="m-timer">
               <span class="meter-icon" title="${dict.time}">${icon('timer')}</span>

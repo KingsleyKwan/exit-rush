@@ -231,6 +231,10 @@ export interface Dict {
   tabSets: string;
   coins: string;
   coinGain: string;
+  /** Tech HUD: coins scale with best stars. */
+  coinFromStars: string;
+  /** Tech HUD when 3★ already banked for this station. */
+  coinStarsMaxed: string;
   cells: string;
   tierCheap: string;
   tierMid: string;
@@ -620,6 +624,8 @@ export const en: Dict = {
   tabSets: 'Sets',
   coins: 'Coins',
   coinGain: '+{n} coins',
+  coinFromStars: 'Coins follow best stars',
+  coinStarsMaxed: '3★ maxed',
   cells: 'cells',
   tierCheap: 'Cheap',
   tierMid: 'Mid',

@@ -175,7 +175,7 @@ export function cellsFor(id: ItemId, tier: Tier, rot: Rot): Cell[] {
   return shapeCells(code, rot);
 }
 
-/** First-clear coins for a level. Boss levels ×2. L100 is 300. */
+/** 3★ coin payout for a level. Boss levels ×2. L100 is 300. */
 export function firstClearCoins(levelId: number): number {
   if (levelId === 100) return 300;
   const base = 10 + levelId;
@@ -183,26 +183,39 @@ export function firstClearCoins(levelId: number): number {
   return base;
 }
 
+/** Coins for one station from its best-star rank (1★=⅓, 2★=⅔, 3★=full). */
+export function coinsForStars(levelId: number, stars: number): number {
+  const s = Math.min(3, Math.max(1, Math.floor(stars)));
+  return Math.floor((firstClearCoins(levelId) * s) / 3);
+}
+
 export interface CoinBreakdown {
+  /** Star-scaled station payouts (was flat first-clear). */
   first: number;
+  /** @deprecated Fast-exit bonus removed; stars replace it. Always 0. */
   fast: number;
+  /** @deprecated Replay drip removed; same-star replays pay 0. Always 0. */
   replay: number;
   total: number;
 }
 
-/** Coins earned from tech clears + ledger. Not stored. */
-export function coinsEarned(cleared: readonly number[], ledger: TechProgress['ledger']): CoinBreakdown {
+/**
+ * Coins earned from tech best stars. Not stored.
+ * `ledger` kept for call-site compat; no longer affects the total.
+ */
+export function coinsEarned(
+  cleared: readonly number[],
+  ledger: TechProgress['ledger'] = {},
+  bestStars: Record<string, number> | null | undefined = undefined,
+): CoinBreakdown {
+  void ledger;
   let first = 0;
-  let fast = 0;
-  let replay = 0;
   for (const id of cleared) {
-    const base = firstClearCoins(id);
-    first += base;
-    const led = ledger[String(id)];
-    if (led?.fast) fast += Math.floor(base * 0.5);
-    if (led) replay += Math.floor(base * 0.2) * Math.min(5, Math.max(0, led.replays | 0));
+    const raw = bestStars?.[String(id)];
+    const stars = typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : 1;
+    first += coinsForStars(id, stars);
   }
-  return { first, fast, replay, total: first + fast + replay };
+  return { first, fast: 0, replay: 0, total: first };
 }
 
 /**
@@ -232,8 +245,8 @@ export function gridSpend(gridTier: number): number {
 }
 
 export function coinBalance(save: Pick<SaveData, 'tech' | 'progress' | 'character'>): number {
-  const cleared = progressOf(save as SaveData, 'tech').cleared;
-  const earned = coinsEarned(cleared, save.tech.ledger).total;
+  const prog = progressOf(save as SaveData, 'tech');
+  const earned = coinsEarned(prog.cleared, save.tech.ledger, prog.bestStars).total;
   const spent = itemSpend(save.tech.items, save.tech.starterGranted) + gridSpend(save.tech.gridTier) + Math.max(0, save.tech.consumableSpend | 0);
   return earned - spent;
 }
@@ -676,8 +689,9 @@ export function noteTechResult(
   if (save.character !== 'tech' || save.tech == null) return;
   const key = String(levelId);
   const led = save.tech.ledger[key] ?? { replays: 0, fast: false };
+  // Coins come from best stars now; ledger.fast / replays no longer pay.
   if (won && !wasFirst) led.replays = Math.min(99, led.replays + 1);
-  if (won && !led.fast && timer > 0 && timeLeft >= timer * 0.35) led.fast = true;
+  void timeLeft; void timer;
   save.tech.ledger[key] = led;
   const kit = resolveKit(save.tech);
   if (!won) {
@@ -1131,9 +1145,11 @@ export function techKitSelfTest(): string[] {
   eq('L1 coins', firstClearCoins(1) === 11);
   eq('L20 coins', firstClearCoins(20) === 60);
   eq('L100 coins', firstClearCoins(100) === 300);
-  const earned = coinsEarned([1], { '1': { replays: 6, fast: true } });
-  eq('replay cap', earned.replay === Math.floor(11 * 0.2) * 5, String(earned.replay));
-  eq('fast once', earned.fast === Math.floor(11 * 0.5), String(earned.fast));
+  const earned1 = coinsEarned([1], {}, { '1': 1 });
+  const earned3 = coinsEarned([1], {}, { '1': 3 });
+  eq('1★ coins', earned1.total === Math.floor(11 / 3), String(earned1.total));
+  eq('3★ coins', earned3.total === 11, String(earned3.total));
+  eq('star scale', coinsForStars(20, 2) === Math.floor(60 * 2 / 3), String(coinsForStars(20, 2)));
   const owned = { S1: 1 as const, G1: 1 as const, S3: 1 as const, D3: 1 as const, D4: 1 as const, D5: 1 as const, S2: 1 as const };
   const overlap = placeCheck(
     [{ id: 'S1', tier: 1, x: 0, y: 0, rot: 0 }],
@@ -1185,7 +1201,13 @@ export function techKitSelfTest(): string[] {
     progress: {
       hero: { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] },
       mage: { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] },
-      tech: { cleared: [...cleared], clears: {}, highestCleared: 12, seenBosses: [] },
+      tech: {
+        cleared: [...cleared],
+        clears: {},
+        highestCleared: 12,
+        seenBosses: [],
+        bestStars: Object.fromEntries(cleared.map((id) => [String(id), 3])),
+      },
     },
     character: 'tech' as const,
   } as unknown as SaveData;
@@ -1201,7 +1223,7 @@ export function techKitSelfTest(): string[] {
     progress: {
       hero: { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] },
       mage: { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] },
-      tech: { cleared: [1], clears: {}, highestCleared: 1, seenBosses: [] },
+      tech: { cleared: [1], clears: {}, highestCleared: 1, seenBosses: [], bestStars: { '1': 1 } },
     },
     character: 'tech' as const,
   } as unknown as SaveData;
@@ -1244,15 +1266,21 @@ export function techKitSelfTest(): string[] {
   stuffed.sets[0].placements = autoPack(stuffed);
   const stuffedIds = new Set(stuffed.sets[0].placements.map((p) => p.id));
   eq('one bag cannot hold every tool', stuffedIds.size < 9, String(stuffedIds.size));
-  // Levels 1–12 only earn 198. A 4×4 save that still owns two cheap tools needs
-  // the refund (grid spend is now 150, not 4,200) to stay solvent. Levels 1–20 earn 440.
+  // Levels 1–12 at 3★ earn 198. A 4×4 save that still owns two cheap tools needs
+  // the refund (grid spend is now 150, not 4,200) to stay solvent. Levels 1–20 at 3★ earn 440.
   const richCleared = Array.from({ length: 20 }, (_, i) => i + 1);
   const capped = {
     tech: emptyTech(),
     progress: {
       hero: { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] },
       mage: { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] },
-      tech: { cleared: richCleared, clears: {}, highestCleared: 20, seenBosses: [] },
+      tech: {
+        cleared: richCleared,
+        clears: {},
+        highestCleared: 20,
+        seenBosses: [],
+        bestStars: Object.fromEntries(richCleared.map((id) => [String(id), 3])),
+      },
     },
     character: 'tech' as const,
   } as unknown as SaveData;
@@ -1348,15 +1376,19 @@ export function techKitSelfTest(): string[] {
   return fail;
 }
 
-/** Potential coins for the level you are about to play (HUD preview). */
+/**
+ * Potential coins for the level you are about to play (HUD preview).
+ * `first` = coins still available by beating best stars (up to 3★ full payout).
+ * `fast` / `replaysLeft` kept for HUD shape; always 0 / unused.
+ */
 export function previewCoins(save: SaveData, levelId: number): { first: number; fast: number; replaysLeft: number } {
-  const cleared = progressOf(save, 'tech').cleared.includes(levelId);
+  const prog = progressOf(save, 'tech');
   const base = firstClearCoins(levelId);
-  const led = save.tech.ledger[String(levelId)];
-  const replays = led?.replays ?? 0;
+  const cur = prog.bestStars[String(levelId)] ?? 0;
+  const have = cur > 0 ? coinsForStars(levelId, cur) : 0;
   return {
-    first: cleared ? 0 : base,
-    fast: led?.fast ? 0 : Math.floor(base * 0.5),
-    replaysLeft: Math.max(0, 5 - replays),
+    first: Math.max(0, base - have),
+    fast: 0,
+    replaysLeft: 0,
   };
 }

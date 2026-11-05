@@ -240,6 +240,8 @@ export const zhHK: Dict = {
   tabSets: '套裝',
   coins: '金幣',
   coinGain: '+{n} 金幣',
+  coinFromStars: '金幣跟最佳星數',
+  coinStarsMaxed: '三星滿額',
   cells: '格',
   tierCheap: '平',
   tierMid: '中價',
