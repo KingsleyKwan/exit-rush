@@ -4,7 +4,10 @@ import { pickCourtesy } from '../game/courtesy';
 import { INTROS, type IntroKind } from '../game/intros';
 import { playableLevels } from '../game/levels';
 import { modifiersFromSkills } from '../game/SkillTree';
-import { progressOf, skillPointDrip } from '../game/storage';
+import { progressOf } from '../game/storage';
+import { formatClearTime } from '../game/stars';
+import { getLocalTop10 } from '../game/leaderboard';
+import { CHARACTERS } from '../game/charactersDef';
 import { spellById } from '../game/SpellTree';
 import { itemDef, previewCoins } from '../game/techKit';
 import { linesFor, lineColor } from '../game/lines';
@@ -362,6 +365,7 @@ export function renderEnd(game: Game, win: boolean): HTMLElement {
         }
         <h2>${win ? dict.win : dict.lose}</h2>
         ${lv ? `<p class="end-station"><span class="lv-badge sm" style="--line:${lineColor(lv.stationEn)}">${lv.id}</span>${stationName(lv)}</p>` : ''}
+        ${win ? endStarsTime(game) : ''}
         ${win ? endBonus(game) : `<p class="howto">${loseCopy(game, dict)}</p>`}
         ${win ? endCourtesy(game) : ''}
         ${game.save.character === 'tech' ? '' : loadoutStrip(game, { cls: 'on-end' })}
@@ -373,8 +377,10 @@ export function renderEnd(game: Game, win: boolean): HTMLElement {
         <div class="round-row">
           ${hasNext ? roundBtn('id="btn-retry"', 'restart', dict.retry) : ''}
           ${progressBtn(game, dict)}
+          ${win && lv ? roundBtn('id="btn-lb"', 'levels', dict.lbOpen) : ''}
           ${roundBtn('data-act="home"', 'home', dict.menu)}
         </div>
+        <div id="lb-host"></div>
       </div>
     </div>
   `);
@@ -390,6 +396,15 @@ export function renderEnd(game: Game, win: boolean): HTMLElement {
     const idx = list.findIndex((l) => l.id === game.level!.id);
     const next = list[idx + 1];
     if (next) game.startLevel(next.id);
+  });
+  p.querySelector('#btn-lb')?.addEventListener('click', () => {
+    const host = p.querySelector('#lb-host');
+    if (!host || !game.level) return;
+    if (host.querySelector('.lb-panel')) {
+      host.innerHTML = '';
+      return;
+    }
+    host.appendChild(renderLocalLb(game));
   });
   return p;
 }
@@ -414,16 +429,63 @@ function teachCopy(tip: NonNullable<Game['teachTip']>, dict: ReturnType<typeof t
   return dict.tipShoveHold;
 }
 
-/** First-clear progress toward the next skill point. Hidden once the ladder is full. */
+/** Star-SP howto line on the win card (tech hidden). */
 function skillProgressLine(game: Game): string {
   if (game.save.character === 'tech') return '';
-  const drip = skillPointDrip(progressOf(game.save).cleared.length);
-  if (!drip) return '';
   const dict = t();
-  const copy = drip.into === 0
-    ? fmt(dict.nextSkillPoint, { n: drip.step })
-    : fmt(dict.skillProgress, { n: drip.into, max: drip.step });
-  return `<p class="howto sp-drip-end">${copy}</p>`;
+  return `<p class="howto sp-drip-end">${dict.skillFromStars}</p>`;
+}
+
+function starGlyphs(n: number): string {
+  const filled = Math.min(3, Math.max(0, Math.floor(n)));
+  return '★'.repeat(filled) + '☆'.repeat(3 - filled);
+}
+
+function endStarsTime(game: Game): string {
+  const dict = t();
+  const c = game.lastClear;
+  if (!c || c.elapsed == null || c.stars == null) return '';
+  const stars = starGlyphs(c.stars);
+  const line =
+    c.stars >= 3 ? dict.starLine3 : c.stars === 2 ? dict.starLine2 : dict.starLine1;
+  const best =
+    c.bestTime != null
+      ? `<span class="clear-best">${dict.clearBest} ${formatClearTime(c.bestTime)}</span>`
+      : '';
+  return `<div class="clear-stars-time" aria-live="polite">
+    <div class="star-row" aria-label="${line}">${stars}</div>
+    <p class="star-line">${line}</p>
+    <p class="clear-time"><span class="clear-time-lbl">${dict.clearTime}</span>
+      <span class="clear-time-val tabular">${formatClearTime(c.elapsed)}</span>
+      ${best}
+    </p>
+  </div>`;
+}
+
+function renderLocalLb(game: Game): HTMLElement {
+  const dict = t();
+  const lv = game.level!;
+  const ch = game.save.character;
+  const charLabel = getLang() === 'en' ? CHARACTERS[ch].nameEn : CHARACTERS[ch].nameZh;
+  const title = fmt(dict.lbTitle, { station: stationName(lv), character: charLabel });
+  const top = getLocalTop10(ch, lv.id);
+  const you = game.save.displayName.trim() || dict.renamePlaceholder;
+  const rows = top.length
+    ? top
+        .map((e, i) => {
+          const mine = e.name === you ? ' mine' : '';
+          return `<li class="lb-row${mine}"><span class="lb-rank">${i + 1}</span><span class="lb-name">${e.name}${mine ? ` · ${dict.lbYou}` : ''}</span><span class="lb-stars">${starGlyphs(e.stars)}</span><span class="lb-time tabular">${formatClearTime(e.time)}</span></li>`;
+        })
+        .join('')
+    : `<li class="lb-empty">${dict.lbEmpty}</li>`;
+  const panel = el(`<div class="lb-panel panel" role="dialog" aria-label="${dict.lbLocal}">
+    <h2>${title}</h2>
+    <p class="howto">${dict.lbSub}</p>
+    <ol class="lb-list">${rows}</ol>
+    <button type="button" class="ghost" id="btn-lb-close">${dict.lbClose}</button>
+  </div>`);
+  panel.querySelector('#btn-lb-close')?.addEventListener('click', () => panel.remove());
+  return panel;
 }
 
 /** Station courtesy line on a clear. Win path only — caller gates on `win`. */
@@ -447,11 +509,13 @@ function endBonus(game: Game): string {
   if (game.save.character === 'tech') {
     return `<p class="bonus">${star}${fmt(dict.coinGain, { n: c?.coins ?? 0 })}</p>`;
   }
-  // Always show the SP drip on the win card (pre-clear title already shows it; keep post-clear too).
   const progress = skillProgressLine(game);
-  if (c?.awarded) return `<p class="bonus">${star}${fmt(dict.clearBonusN, { n: 1 })}</p>${progress}`;
-  if (c && c.count > 1) return `<p class="howto">${dict.clearNoBonus}</p>${progress}`;
+  const n = c?.spGained ?? (c?.awarded ? 1 : 0);
+  if (n > 0) return `<p class="bonus">${star}${fmt(dict.clearBonusStars, { n })}</p>${progress}`;
+  if (c && (c.count > 1 || (c.stars != null && c.bestStars != null && c.stars <= c.bestStars))) {
+    return `<p class="howto">${dict.clearNoStarBonus}</p>${progress}`;
+  }
   if (progress) return progress;
-  return `<p class="howto">${dict.clearNoBonus}</p>`;
+  return `<p class="howto">${dict.clearNoStarBonus}</p>`;
 }
 

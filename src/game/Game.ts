@@ -36,7 +36,10 @@ import { IS_STORE_BUILD } from './platform';
 import { resolveSpellBar, trialSpellState } from './SpellTree';
 import { initEntitlements, entitlements } from './entitlements';
 import { warmCharPortraits } from './charPortraits';
-import { earnedFrom, progressOf, recordClear, spentOf, syncTopLevelProgress, shouldFtueHold } from './storage';
+import { earnedFromProgress, progressOf, recordClear, recordClearMeta, spentOf, syncTopLevelProgress, shouldFtueHold } from './storage';
+import { clearElapsed, starsForClear, SP_PER_STAR } from './stars';
+import { submitLocalClear, localRank } from './leaderboard';
+import { playClearWipe } from '../ui/clearWipe';
 import type { IntroKind } from './intros';
 import type { PassengerKind } from './PassengerTypes';
 import { loadSave, writeSave, type QualityLevel, type QualitySetting, type SaveData, type SkillState } from './storage';
@@ -67,10 +70,22 @@ export interface GameHooks {
 export interface ClearResult {
   /** How many times this level has now been cleared. */
   count: number;
-  /** Whether this clear awarded a skill point. Tech earns coins instead. */
+  /** Whether this clear awarded skill points (star delta). Tech earns coins instead. */
   awarded: boolean;
   /** Coins this tech clear added. Absent for hero and mage. */
   coins?: number;
+  /** Elapsed clear time in seconds. */
+  elapsed?: number;
+  /** Stars earned this clear (1–3). */
+  stars?: number;
+  /** Best stars for this level after the clear. */
+  bestStars?: number;
+  /** Best clear time for this level after the clear. */
+  bestTime?: number;
+  /** Skill points gained this clear (star delta × SP_PER_STAR). */
+  spGained?: number;
+  /** Local Top10 rank after submit (1–10), or 0. */
+  lbRank?: number;
 }
 
 const NO_INPUT: PlayerInput = { x: 0, z: 0, mag: 0, shoveHeld: false };
@@ -98,6 +113,11 @@ export class Game {
   /** v0.8 resolved mods for the current run. */
   runMods: PlayerMods;
   lastClear: ClearResult | null = null;
+  /** True while the clear wipe overlay is playing (freeze win path). */
+  private clearWiping = false;
+  /** Rate-limit crowd density toasts. */
+  private crowdToastAt = -10;
+  private crowdTeachShown = false;
   /** v0.7: running boss entrance cutscene (screen === 'boss'). */
   bossCut: { t: number; start: number; dur: number; full: boolean; slammed: boolean; hold?: boolean } | null = null;
   /** Active intro card kind (screen === 'intro'). */
@@ -258,7 +278,7 @@ export class Game {
       this.save.skills = { ...this.save.loadouts[this.save.activeLoadout] };
     } else if (id === 'mage') {
       const slot = this.save.mage.loadouts[this.save.mage.active] ?? this.save.mage.loadouts[0];
-      const earned = earnedFrom(progressOf(this.save, 'mage').cleared);
+      const earned = earnedFromProgress(progressOf(this.save, 'mage'));
       slot.points = Math.max(0, earned - spentOf(slot));
       this.save.mage.loadouts[this.save.mage.active] = slot;
     } else if (id === 'tech') {
@@ -571,6 +591,9 @@ export class Game {
     this.player.setSkin(characterOf(this.trial?.character ?? this.save.character).skin);
     this.player.mesh.visible = true;
     this.resultDelay = -1;
+    this.clearWiping = false;
+    this.crowdTeachShown = false;
+    this.crowdToastAt = -10;
     this.hitStop = 0;
     this.beepT = 0;
     this.doorMinded = false;
@@ -879,7 +902,7 @@ export class Game {
     if (this.save.character === 'mage') {
       if (!Number.isInteger(idx) || idx < 0 || idx >= 3 || idx === this.save.mage.active) return;
       this.save.mage.active = idx;
-      const earned = earnedFrom(progressOf(this.save, 'mage').cleared);
+      const earned = earnedFromProgress(progressOf(this.save, 'mage'));
       const slot = this.save.mage.loadouts[idx];
       slot.points = Math.max(0, earned - spentOf(slot));
       this.save.mage.loadouts[idx] = slot;
@@ -893,7 +916,7 @@ export class Game {
   /** v0.7: free instant respec of the active loadout (refunds everything incl. ultimates). */
   resetSkills(): void {
     if (this.save.character === 'mage') {
-      const earned = earnedFrom(progressOf(this.save, 'mage').cleared);
+      const earned = earnedFromProgress(progressOf(this.save, 'mage'));
       const empty = { str: 0, spd: 0, sta: 0, ultStr: false, ultSpd: false, ultSta: false, points: earned, known: [] as string[] };
       this.save.mage.loadouts[this.save.mage.active] = { ...empty };
       this.save.mage.spellBars[this.save.mage.active] = [];
@@ -988,7 +1011,7 @@ export class Game {
     this.hooks.onState();
   }
 
-  /** v0.7 / v0.8.1: one-time SP / coin recalculation notices. */
+  /** v0.7 / v0.8.1 / clear-UX: one-time SP / coin / stars migration notices. */
   consumeRespecNotice(): boolean {
     if (this.save.tech?.coinNotice) {
       this.save.tech.coinNotice = false;
@@ -1002,11 +1025,33 @@ export class Game {
       this.hooks.onToast?.(t().progressSplitNotice);
       return true;
     }
+    if (this.save.starsSpNotice) {
+      this.save.starsSpNotice = false;
+      this.persist();
+      this.hooks.onToast?.(t().starsSpMigrated);
+      return true;
+    }
     if (!this.save.respecNotice) return false;
     this.save.respecNotice = false;
     this.persist();
     this.hooks.onToast?.(t().respecNotice);
     return true;
+  }
+
+  /** Set or clear display name; marks rename sheet as seen. */
+  setDisplayName(name: string | null): void {
+    const trimmed = (name ?? '').trim().slice(0, 16);
+    this.save.displayName = trimmed;
+    this.save.renameSeen = true;
+    this.persist();
+    this.hooks.onState();
+  }
+
+  /** Skip rename sheet (keeps empty name → placeholder on boards). */
+  skipRename(): void {
+    this.save.renameSeen = true;
+    this.persist();
+    this.hooks.onState();
   }
 
   /** Drop ice cube shells on agents caught in a frost burst. */
@@ -1164,26 +1209,28 @@ export class Game {
     haptic([20, 40, 20, 40, 80], 0);
     this.train.addTrauma(0.2);
     const id = this.level.id;
+    const timeLeft = this.sim?.timeLeft ?? 0;
+    const timer = this.level.timer;
+    const elapsed = clearElapsed(timer, timeLeft);
+    const stars = starsForClear(this.level, elapsed);
     if (this.trial) {
       this.trial = null;
-      this.lastClear = { count: 0, awarded: false };
+      this.lastClear = { count: 0, awarded: false, elapsed, stars };
       this.audio.stopAmbience();
       this.screen = 'win';
       this.hooks.onState();
       return;
     }
-    const timeLeft = this.sim?.timeLeft ?? 0;
-    const timer = this.level.timer;
     const techRun = this.save.character === 'tech';
     const coinsBefore = techRun ? coinBalance(this.save) : 0;
-    const pointsBefore = techRun ? 0 : earnedFrom(progressOf(this.save).cleared);
     const { count, first } = recordClear(this.save, id);
+    const meta = recordClearMeta(this.save, id, elapsed, stars);
     if (techRun) {
       noteTechResult(this.save, id, true, timeLeft, timer, first, this.sim?.player.consumables);
     }
     const coins = techRun ? Math.max(0, coinBalance(this.save) - coinsBefore) : 0;
-    // One skill point per 5 first clears. Tech earns coins, not points.
-    const gained = !techRun && first ? Math.max(0, earnedFrom(progressOf(this.save).cleared) - pointsBefore) : 0;
+    // Hero/mage: SP from star improvements only. Tech keeps coins.
+    const gained = !techRun ? meta.spDelta * SP_PER_STAR : 0;
     const awarded = gained > 0;
     if (awarded) {
       if (this.save.character === 'mage') {
@@ -1200,8 +1247,21 @@ export class Game {
       const ch = this.save.character;
       if (!list.includes(ch)) this.save.clearedWith[key] = [...list, ch];
     }
+    const boardName = this.save.displayName.trim() || t().renamePlaceholder;
+    submitLocalClear(this.save.character, id, { name: boardName, time: elapsed, stars });
+    const rank = localRank(this.save.character, id, boardName);
     if (id === 1) this.completeFtue();
-    this.lastClear = { count, awarded, coins: techRun ? coins : undefined };
+    this.lastClear = {
+      count,
+      awarded,
+      coins: techRun ? coins : undefined,
+      elapsed,
+      stars,
+      bestStars: meta.bestStars,
+      bestTime: meta.bestTime,
+      spGained: gained,
+      lbRank: rank,
+    };
     this.audio.stopAmbience();
     this.persist();
     this.screen = 'win';
@@ -1253,6 +1313,16 @@ export class Game {
           cam.addTrauma(0.04 + p * 0.12);
           this.audio.thud(e.power);
           if (p > 0.45) haptic(8 + Math.round(p * 16));
+          // P7: packed vestibule soft-block tips (not doorClosed).
+          if (this.level?.packedCorridor && e.x < -0.6 && sim.time - this.crowdToastAt >= 2.5) {
+            this.crowdToastAt = sim.time;
+            if (!this.crowdTeachShown) {
+              this.crowdTeachShown = true;
+              this.hooks.onToast?.(t().crowdTeach);
+            } else {
+              this.hooks.onToast?.(t().crowdBlocked);
+            }
+          }
         } else {
           fx.puff(e.x, 0.6, e.z, 2, 0xd0d0d0, 0.8, 0.6, 0.3);
         }
@@ -1626,17 +1696,27 @@ export class Game {
     }
 
     if (sim.result && this.screen === 'playing') {
-      if (this.resultDelay < 0) {
-        this.resultDelay = sim.result === 'win' ? 0.55 : 0.35;
-        if (sim.result === 'lose') {
+      if (sim.result === 'win') {
+        // Clear wipe replaces the old 0.55s door celebration. Keep doors open; no leaf slam.
+        if (!this.clearWiping) {
+          this.clearWiping = true;
+          this.resultDelay = 99;
+          this.train.setDoorsOpen(true);
+          this.train.setWarning(0);
+          void playClearWipe({ parent: document.getElementById('ui-root') }).then(() => {
+            this.clearWiping = false;
+            this.resultDelay = 0;
+            if (this.sim?.result === 'win' && this.screen === 'playing') this.onWin();
+          });
+        }
+      } else {
+        if (this.resultDelay < 0) {
+          this.resultDelay = 0.35;
           this.audio.doorClose();
           this.train.addTrauma(0.5);
         }
-      }
-      this.resultDelay -= dt;
-      if (this.resultDelay <= 0) {
-        if (sim.result === 'win') this.onWin();
-        else this.onLose();
+        this.resultDelay -= dt;
+        if (this.resultDelay <= 0) this.onLose();
       }
     }
 

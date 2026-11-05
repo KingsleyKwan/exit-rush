@@ -14,6 +14,7 @@ import {
   QUALITY_CYCLE,
 } from './uiShared';
 import { renderMenu, renderLevels, renderLegend } from './menuScreens';
+import { renderRenameSheet } from './renameSheet';
 import { renderCharacters } from './characterSelect';
 import { renderPlayHud, updatePlayHud, renderPause, renderEnd, renderArrival } from './playScreens';
 import { entitlements } from '../game/entitlements';
@@ -90,6 +91,7 @@ export function renderUI(root: HTMLElement, game: Game): void {
 
   if (game.screen === 'menu') {
     wrap.appendChild(renderMenu(game));
+    if (!game.save.renameSeen) wrap.appendChild(renderRenameSheet(game, { mandatory: true }));
   } else if (game.screen === 'levels') {
     wrap.appendChild(renderLevels(game));
   } else if (game.screen === 'legend') {

@@ -340,6 +340,43 @@ export interface Dict {
     K2: readonly [string];
     K3: readonly [string];
   };
+  /** Clear elapsed time label. */
+  clearTime: string;
+  /** Best clear time label. */
+  clearBest: string;
+  starsHowTitle: string;
+  starsHow1: string;
+  starsHow2: string;
+  starsHow3: string;
+  starLine3: string;
+  starLine2: string;
+  starLine1: string;
+  skillFromStars: string;
+  /** One-shot after SP migrated to best-star sum. */
+  starsSpMigrated: string;
+  /** {n} = skill points gained from this clear's star improvement. */
+  clearBonusStars: string;
+  /** Replay with same (or worse) stars. */
+  clearNoStarBonus: string;
+  renameTitle: string;
+  renameHint: string;
+  renamePlaceholder: string;
+  renameConfirm: string;
+  renameSkip: string;
+  renameEmpty: string;
+  renameEdit: string;
+  lbTitle: string;
+  lbSub: string;
+  lbEmpty: string;
+  lbYou: string;
+  lbNotIn: string;
+  lbLocal: string;
+  lbOpen: string;
+  lbClose: string;
+  crowdBlocked: string;
+  crowdGap: string;
+  crowdWall: string;
+  crowdTeach: string;
 }
 
 export const en: Dict = {
@@ -396,12 +433,12 @@ export const en: Dict = {
   language: 'Language',
   clearBonus: '+1 skill point',
   replayBonus: '+{n} skill points (replay {n}/{max})',
-  clearNoBonus: 'No more skill points from this level — first clear only',
+  clearNoBonus: 'Same stars as before — no new skill points',
   nextSkillPoint: 'Next point in {n} clears',
   skillProgress: '{n}/{max} clears → next point',
   back: 'Back',
   levelsTeaser: 'All 100 levels · clear 99 to unlock the Lv100 finale',
-  skillHowto: 'Every 5 clears earns 1 point. Each skill costs 1.',
+  skillHowto: 'Best stars per station become skill points. Each skill costs 1.',
   spellHowto: 'Three lines leave the centre. A skill between two others needs both of that rank, and the mix before it.',
   spellNeed: 'Learn {name} first.',
   spellNeedTwo: 'Learn {a} and {b} first.',
@@ -499,6 +536,39 @@ export const en: Dict = {
   courtesyChip: 'Courtesy',
   reviewIntro: 'How they block you',
   clearBonusN: '+{n} skill point',
+
+  clearTime: 'Clear time',
+  clearBest: 'Best',
+  starsHowTitle: 'How to earn stars',
+  starsHow1: 'Get off within the time limit',
+  starsHow2: 'A bit faster earns 2★',
+  starsHow3: 'Dial in skills, then push for 3★',
+  starLine3: 'Three stars! Skills paid off',
+  starLine2: 'Two stars — you can go faster',
+  starLine1: 'One star clear — on time is enough',
+  skillFromStars: 'Stars on a clear become skill points. Best stars per station count.',
+  starsSpMigrated: 'Skill points now follow your best stars per station. Totals were updated.',
+  clearBonusStars: '+{n} skill point from stars',
+  clearNoStarBonus: 'Same stars as before — no new skill points',
+  renameTitle: 'What name for the board?',
+  renameHint: 'Shown on each station’s local Top 10. Change anytime in settings.',
+  renamePlaceholder: 'Heung Ching Rider',
+  renameConfirm: 'Use this name',
+  renameSkip: 'Skip for now',
+  renameEmpty: 'Type a name first',
+  renameEdit: 'Display name',
+  lbTitle: '{station} · {character}',
+  lbSub: 'Fastest Top 10 · this device',
+  lbEmpty: 'Nobody on the board yet — claim first',
+  lbYou: 'You',
+  lbNotIn: 'Not in Top 10 — now {time}',
+  lbLocal: 'Local Top 10',
+  lbOpen: 'Ranks',
+  lbClose: 'Close',
+  crowdBlocked: 'Vestibule packed — try another gap',
+  crowdGap: 'Wider gaps between the seats',
+  crowdWall: 'Human wall won’t move — go around',
+  crowdTeach: 'Some spots stand packed and still — doors still open',
   levelsTeaserV05: 'Short exits · learn one special every few levels',
   doorClosedToast: "This door won't open!",
   doorMind: 'Please mind the door.',

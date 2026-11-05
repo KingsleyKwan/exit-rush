@@ -13,7 +13,9 @@ import {
 import { CHARACTER_ORDER, CHARACTERS, type CharacterId } from '../game/charactersDef';
 import { charPortraitUrl } from '../game/charPortraits';
 import { coinBalance, gearStarterFace } from '../game/techKit';
-import { progressOf, skillPointDrip } from '../game/storage';
+import { progressOf } from '../game/storage';
+import { renderRenameSheet } from './renameSheet';
+import { formatClearTime } from '../game/stars';
 import { entitlements } from '../game/entitlements';
 import { IS_STORE_BUILD } from '../game/platform';
 
@@ -80,12 +82,7 @@ export function renderMenu(game: Game): HTMLElement {
     : String(game.save.character === 'mage' ? (game.save.mage.loadouts[game.save.mage.active]?.points ?? 0) : game.save.skills.points);
   // Gloves face — never shop/bag (those read as a padlock next to "Starter").
   const gearTileIcon = gear ? itemIcon('G1') : 'skills';
-  const drip = gear ? null : skillPointDrip(progressOf(game.save).cleared.length);
-  const spDrip = drip
-    ? (drip.into === 0
-      ? fmt(dict.nextSkillPoint, { n: drip.step })
-      : fmt(dict.skillProgress, { n: drip.into, max: drip.step }))
-    : '';
+  const spDrip = gear ? '' : dict.skillFromStars;
   const levels = playableLevels();
   const nxt = nextLevel(game);
   const clearedCount = levels.filter((l) => progressOf(game.save).cleared.includes(l.id)).length;
@@ -124,6 +121,7 @@ export function renderMenu(game: Game): HTMLElement {
           <button type="button" class="setting" data-act="quality" aria-label="${dict.quality}: ${qualityLabel(game)}">${icon('quality', 'sm')}<span>${qualityLabel(game)}</span></button>
           <button type="button" class="setting ${game.save.typeIcons ? 'on' : ''}" data-act="icons" aria-pressed="${game.save.typeIcons}" aria-label="${dict.typeIcons}">${icon('tag', 'sm')}<span>${dict.typeIcons} · ${game.save.typeIcons ? dict.on : dict.off}</span></button>
           <button type="button" class="setting ${game.save.muted ? '' : 'on'}" data-act="mute" aria-pressed="${!game.save.muted}" aria-label="${game.save.muted ? dict.unmute : dict.mute}">${icon(game.save.muted ? 'mute' : 'volume', 'sm')}<span>${dict.sound} · ${game.save.muted ? dict.off : dict.on}</span></button>
+          <button type="button" class="setting" id="btn-rename" aria-label="${dict.renameEdit}">${icon('tag', 'sm')}<span>${dict.renameEdit}${game.save.displayName ? ` · ${game.save.displayName}` : ''}</span></button>
           ${entitlements().showStoreUi && IS_STORE_BUILD ? `<button type="button" class="setting" data-act="restore">${icon('star', 'sm')}<span>${dict.charRestore}</span></button>` : ''}
         </div>
         ${game.needsReloadForAA() ? `<p class="sfx-note">${dict.qualityNote}</p>` : ''}
@@ -132,6 +130,11 @@ export function renderMenu(game: Game): HTMLElement {
     </div>
   `);
   panel.querySelector('#btn-play')?.addEventListener('click', () => game.startLevel(nxt.id));
+  panel.querySelector('#btn-rename')?.addEventListener('click', () => {
+    game.audio.ui();
+    const host = panel.closest('[data-ui]') ?? panel;
+    host.appendChild(renderRenameSheet(game, { mandatory: false }));
+  });
   panel.querySelectorAll<HTMLButtonElement>('[data-char]').forEach((b) => {
     b.addEventListener('click', () => {
       game.audio.unlock();
@@ -167,7 +170,8 @@ export function renderLevels(game: Game): HTMLElement {
   `);
   wireLoadoutStrip(page, game);
   const list = page.querySelector('#level-list')!;
-  const clearedIds = progressOf(game.save).cleared;
+  const prog = progressOf(game.save);
+  const clearedIds = prog.cleared;
   for (const lv of levels) {
     // v0.7: act header every 10 levels (1–10, 11–20, … 91–99, 100).
     if (lv.id % 10 === 1 || lv.id === 100) {
@@ -186,7 +190,7 @@ export function renderLevels(game: Game): HTMLElement {
         <span class="lv-swatch" aria-hidden="true"></span>
         <span class="lv-badge">${lv.id}<span class="lv-lines">${lines.map((l) => `<i style="background:${LINE_COLORS[l]}"></i>`).join('')}</span></span>
         <span class="lv-station"><b class="${titleCls(stationName(lv))}">${stationName(lv)}</b><small class="${fitCls(stationAlt(lv))}">${stationAlt(lv)}</small></span>
-        <span class="lv-meta"><span>${icon('crowd', 'xs')}${lv.density}</span><span>${icon('timer', 'xs')}${lv.timer}</span></span>
+        <span class="lv-meta"><span>${icon('crowd', 'xs')}${lv.density}</span><span>${icon('timer', 'xs')}${lv.timer}</span>${done && prog.bestStars[String(lv.id)] ? `<span class="lv-stars">${'★'.repeat(prog.bestStars[String(lv.id)]!)}${'☆'.repeat(3 - prog.bestStars[String(lv.id)]!)}</span>` : ''}${done && prog.bestTime[String(lv.id)] != null ? `<span class="lv-best tabular">${formatClearTime(prog.bestTime[String(lv.id)]!)}</span>` : ''}</span>
         <span class="lv-state">${locked ? icon('lock', 'sm') : done ? icon('check', 'sm') : finale ? icon('star', 'sm') : ''}</span>
         ${finale ? `<span class="lv-finale">${dict.finale}</span>` : ''}
         ${lv.exam ? `<span class="lv-exam">${dict.examTag}</span>` : ''}
