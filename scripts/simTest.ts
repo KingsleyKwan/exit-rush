@@ -35,7 +35,7 @@ import { CHARACTERS, modsFor, type CharacterId, type PlayerMods } from '../src/g
 import { kitForBot, resolveKit, techKitSelfTest, grantTechStarterIfNeeded, emptyTech } from '../src/game/techKit';
 import { grantsForProductIds } from '../src/game/entitlements';
 import { canLearn, defaultSpellBar, learnSpell, rank4Blocked } from '../src/game/SpellTree';
-import { defaultSave, defaultSkills, earnedFrom, isVirginProgress, migrateLegacyKeys, normalizeSave, progressOf, recordClear, SAVE_KEY, shouldFtueHold, spentOf, skillPointDrip, LEVELS_PER_SKILL_POINT, type KeyValueStore, type SaveData, type SkillState } from '../src/game/storage';
+import { defaultSave, defaultSkills, earnedFrom, earnedFromProgress, isVirginProgress, migrateLegacyKeys, normalizeSave, progressOf, recordClear, SAVE_KEY, shouldFtueHold, spentOf, skillPointDrip, LEVELS_PER_SKILL_POINT, type KeyValueStore, type SaveData, type SkillState } from '../src/game/storage';
 import { earnedPoints, resetActiveLoadout, spendPoint, spentPoints, switchLoadout } from '../src/game/SkillTree';
 import type { PlayerInput } from '../src/game/sim/PlayerSim';
 import type { PassengerKind } from '../src/game/PassengerTypes';
@@ -768,40 +768,41 @@ function counterTests(): CounterResult[] {
     push('Save key migration', okA && okB && okC, `moved [${movedA.join(', ')}]; new key wins=${okB}; no-op=${okC}`);
   }
   {
-    // 1 skill point per 5 first clears. One point learns one skill (+10 power) or the ultimate.
+    // Clear UX: SP = sum of best stars (migrated clears default to 1★ each).
     const ids = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
-    const rate = earnedFrom(ids(4)) === 0 && earnedFrom(ids(5)) === 1 && earnedFrom(ids(10)) === 2 && earnedFrom(ids(100)) === 20;
-    // 30 clears earn 6. A full branch + ult + two partials is 9 skills → refund.
-    const old = normalizeSave({ version: 1, cleared: ids(30), skills: { str: 60, spd: 15, sta: 14, ultStr: true, ultSpd: false, ultSta: false, points: 0 } } as unknown as Partial<SaveData>);
-    const okOld = old.skills.points === 6 && spentPoints(old.skills) === 0 && old.respecNotice && old.activeLoadout === 0 && old.loadouts.length === 3;
-    // 40 clears earn 8. Skills at 20 and 10 cost 3, so the build stays and 5 points are spare.
+    const rate = earnedFrom(ids(4)) === 4 && earnedFrom(ids(5)) === 5 && earnedFrom(ids(10)) === 10 && earnedFrom(ids(100)) === 100;
+    // 5 clears → 5 SP. Skills costing 9 over-spend → full refund + notice.
+    const old = normalizeSave({ version: 1, cleared: ids(5), skills: { str: 60, spd: 15, sta: 14, ultStr: true, ultSpd: false, ultSta: false, points: 0 } } as unknown as Partial<SaveData>);
+    const okOld = old.skills.points === 5 && spentPoints(old.skills) === 0 && old.respecNotice && old.activeLoadout === 0 && old.loadouts.length === 3;
+    // 40 clears → 40 SP. Skills at 20 and 10 cost 3 → 37 spare.
     const fit = normalizeSave({ version: 1, cleared: ids(40), skills: { str: 20, spd: 10, sta: 0, ultStr: false, ultSpd: false, ultSta: false, points: 90 } } as unknown as Partial<SaveData>);
-    const okFit = fit.skills.str === 20 && fit.skills.spd === 10 && fit.skills.points === 5 && !fit.respecNotice && fit.loadouts[0].str === 20;
+    const okFit = fit.skills.str === 20 && fit.skills.spd === 10 && fit.skills.points === 37 && !fit.respecNotice && fit.loadouts[0].str === 20;
     const oneTap = spendPoint({ ...fit.skills, points: 1, str: 0 }, 'str');
     const okTap = oneTap.str === 10 && oneTap.points === 0;
-    push('SP economy + migration', rate && okOld && okFit && okTap, `5 clears → 1 pt; 100 → 20; over-spent refund ${old.skills.points} notice=${old.respecNotice}; kept 20/10 spare ${fit.skills.points}; one tap str=${oneTap.str}`);
-    // 80 clears earn 16. Six taps fill speed, the seventh is the ultimate, the eighth learns strength (8 spare).
+    push('SP economy + migration', rate && okOld && okFit && okTap, `clears→stars SP; 100 → 100; over-spent refund ${old.skills.points} notice=${old.respecNotice}; kept 20/10 spare ${fit.skills.points}; one tap str=${oneTap.str}`);
+    // 80 clears → 80 SP. Six taps fill speed, seventh ultimate, eighth strength → 72 spare.
     const sv = normalizeSave({ version: 1, cleared: ids(80) } as Partial<SaveData>);
     for (let i = 0; i < 6; i++) sv.skills = spendPoint(sv.skills, 'spd');
     sv.skills = spendPoint(sv.skills, 'spd');
     sv.skills = spendPoint(sv.skills, 'str');
     const spent = spentPoints(sv.skills);
-    const filled = sv.skills.spd === 60 && sv.skills.ultSpd && sv.skills.str === 10 && sv.skills.points === 8;
+    const filled = sv.skills.spd === 60 && sv.skills.ultSpd && sv.skills.str === 10 && sv.skills.points === 72;
     resetActiveLoadout(sv);
-    const okReset = spent === 8 && filled && sv.skills.points === earnedPoints(sv) && sv.skills.points === 16 && !sv.skills.ultSpd && sv.skills.spd === 0;
+    const okReset = spent === 8 && filled && sv.skills.points === earnedPoints(sv) && sv.skills.points === 80 && !sv.skills.ultSpd && sv.skills.spd === 0;
     push('Respec (reset)', okReset, `spent ${spent} (6 speed + ult + 1 strength) → refund to ${sv.skills.points}/${earnedPoints(sv)}`);
     // Loadouts keep their own skills. 4 speed skills, then 5 stamina skills on the other build.
+    // With star SP, 80 clears → 80 SP; after 4 spd spends spare=76; other slot 5 sta → 75; empty slot keeps 80.
     for (let i = 0; i < 4; i++) sv.skills = spendPoint(sv.skills, 'spd');
     switchLoadout(sv, 1);
     for (let i = 0; i < 5; i++) sv.skills = spendPoint(sv.skills, 'sta');
     const m2 = modifiersFromSkills(sv.skills);
     switchLoadout(sv, 0);
     const m1 = modifiersFromSkills(sv.skills);
-    const back = sv.skills.spd === 40 && sv.skills.sta === 0 && sv.skills.points === 12 && sv.loadouts[1].sta === 50;
+    const back = sv.skills.spd === 40 && sv.skills.sta === 0 && sv.skills.points === 76 && sv.loadouts[1].sta === 50;
     const differ = JSON.stringify(m1) !== JSON.stringify(m2);
     push('Loadout switch', back && differ && sv.activeLoadout === 0, `slot1 speed 40 (+${sv.skills.points} spare) ↔ slot2 stamina 50; modifiers differ=${differ}`);
     const re = normalizeSave(JSON.parse(JSON.stringify(sv)) as Partial<SaveData>);
-    push('Loadout save round-trip', re.loadouts[1].sta === 50 && re.skills.spd === 40 && re.loadouts[2].points === 16, `slots ${re.loadouts.map((l) => `${l.str}/${l.spd}/${l.sta}+${l.points}`).join(' | ')}`);
+    push('Loadout save round-trip', re.loadouts[1].sta === 50 && re.skills.spd === 40 && re.loadouts[2].points === 80, `slots ${re.loadouts.map((l) => `${l.str}/${l.spd}/${l.sta}+${l.points}`).join(' | ')}`);
   }
 
   // ---------------------------------------------------------------- v0.7 bosses
@@ -977,16 +978,14 @@ function target(level: number, loadout: string): [number, number] | null {
 function skillDripAndGearFaceTests(): string[] {
   const fail: string[] = [];
   const eq = (name: string, ok: boolean, detail = '') => { if (!ok) fail.push(detail ? `${name}: ${detail}` : name); };
-  const d0 = skillPointDrip(0);
-  eq('drip 0 → next in 5', !!d0 && d0.into === 0 && d0.remaining === 5 && d0.step === LEVELS_PER_SKILL_POINT);
-  const d3 = skillPointDrip(3);
-  eq('drip 3 → 3/5', !!d3 && d3.into === 3 && d3.remaining === 2);
-  const d5 = skillPointDrip(5);
-  eq('drip 5 → next in 5', !!d5 && d5.into === 0 && d5.remaining === 5);
-  const d7 = skillPointDrip(7);
-  eq('drip 7 → 2/5', !!d7 && d7.into === 2 && d7.remaining === 3);
+  // Star SP has no clear-count drip ladder.
+  eq('drip 0 → null', skillPointDrip(0) === null);
+  eq('drip 3 → null', skillPointDrip(3) === null);
+  eq('drip 5 → null', skillPointDrip(5) === null);
+  eq('drip 7 → null', skillPointDrip(7) === null);
   eq('drip 100 → null', skillPointDrip(100) === null);
   eq('drip 101 → null', skillPointDrip(101) === null);
+  void LEVELS_PER_SKILL_POINT;
   eq('G1 tile icon is gloves not shop/bag', itemIcon('G1') === 'it_hydro');
   return fail;
 }
@@ -1493,7 +1492,7 @@ async function main(): Promise<void> {
       if (heroP.cleared.length !== 40) { console.error('081 migrate hero clears', heroP.cleared.length); process.exit(1); }
       if (heroP.seenBosses.includes(20) !== true) { console.error('081 migrate hero seenBosses'); process.exit(1); }
       if (mig.skills.str !== 20) { console.error('081 hero skills drifted', mig.skills); process.exit(1); }
-      // Mage seeded from clearedWith marks (6, 20) → 2 clears → 0 points. Spent skills refund.
+      // Mage seeded from clearedWith marks (6, 20) → 2 clears → 2★ SP. Spent skills refund.
       if (mageP.cleared.length !== 2 || !mageP.cleared.includes(6) || !mageP.cleared.includes(20)) {
         console.error('081 mage clears from marks', mageP.cleared); process.exit(1);
       }
@@ -1506,9 +1505,9 @@ async function main(): Promise<void> {
       recordClear(mig, 99);
       if (progressOf(mig, 'hero').cleared.includes(99)) { console.error('081 mage clear leaked to hero'); process.exit(1); }
       if (!progressOf(mig, 'mage').cleared.includes(99)) { console.error('081 mage clear missing'); process.exit(1); }
-      // Skill points: 1 per 5 clears. Hero has 40 clears → 8. Mage has 3 clears → 0.
-      if (earnedFrom(progressOf(mig, 'hero').cleared) !== 8) { console.error('081 hero SP', earnedFrom(progressOf(mig, 'hero').cleared)); process.exit(1); }
-      if (earnedFrom(progressOf(mig, 'mage').cleared) !== 0) { console.error('081 mage SP', progressOf(mig, 'mage').cleared); process.exit(1); }
+      // Skill points: best stars (1★ per migrated clear). Hero 40 → 40. Mage 3 → 3.
+      if (earnedFromProgress(progressOf(mig, 'hero')) !== 40) { console.error('081 hero SP', earnedFromProgress(progressOf(mig, 'hero'))); process.exit(1); }
+      if (earnedFromProgress(progressOf(mig, 'mage')) !== 3) { console.error('081 mage SP', progressOf(mig, 'mage')); process.exit(1); }
       console.log('save migration per-character progress ok');
       const kept = normalizeSave({
         version: 1,
