@@ -1,4 +1,4 @@
-import { LOADOUT_SLOTS, SP_PER_CLEAR, defaultSkills, earnedFrom, progressOf, reconcileSlot, spentOf, type SaveData, type SkillState } from './storage';
+import { LOADOUT_SLOTS, SP_PER_CLEAR, defaultSkills, earnedFromProgress, progressOf, reconcileSlot, spentOf, type SaveData, type SkillState } from './storage';
 import type { PassengerKind } from './PassengerTypes';
 import { TUNING } from './sim/tuning';
 
@@ -11,15 +11,14 @@ export const BRANCH_NODES = 6;
 export const BRANCH_TOTAL = BRANCH_NODES + 1;
 
 /**
- * Skill points (see docs/SKILL_TREE.md):
- * - Every 5 first clears award 1 point. Replays award nothing. 100 levels → 20 points.
+ * Skill points (clear UX):
+ * - Best stars per level (1–3) sum to earned SP (see SP_PER_STAR). Replays with same stars = +0.
  * - One point learns the next skill on a branch (power jumps 10 / 20 / 30 / 40 / 50 / 60).
  * - The ultimate is one more skill after the branch is full.
- * - A full branch + ultimate is 7 points. 20 points buy almost the whole tree (21 skills).
  */
 export const POINTS_PER_FIRST_CLEAR = SP_PER_CLEAR;
-/** Kept for UI/docs: only the first clear of a level awards points. */
-export const MAX_POINTS_PER_LEVEL = 1;
+/** Max SP delta from one level when stars improve (3★). */
+export const MAX_POINTS_PER_LEVEL = 3;
 
 /** Major skill unlock thresholds along a branch (Valhalla-style icons). */
 export const NODE_THRESHOLDS = [10, 20, 30, 40, 50, 60] as const;
@@ -436,9 +435,9 @@ export function nextNodeAt(filled: number): number | null {
 
 // ------------------------------------------------------------------ v0.7 respec + loadouts
 
-/** Skill points earned by the active character (1 per 5 of that character's first clears). */
+/** Skill points earned by the active character (sum of best stars × SP_PER_STAR). */
 export function earnedPoints(save: SaveData): number {
-  return earnedFrom(progressOf(save).cleared);
+  return earnedFromProgress(progressOf(save));
 }
 export { spentOf as spentPoints };
 

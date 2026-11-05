@@ -50,6 +50,10 @@ export interface CharRunProgress {
   clears: Record<string, number>;
   highestCleared: number;
   seenBosses: number[];
+  /** Best clear elapsed time (s) per level id. */
+  bestTime: Record<string, number>;
+  /** Best star count (1–3) per level id. */
+  bestStars: Record<string, number>;
 }
 
 /** User-facing graphics setting. `auto` picks low/high from device hints + an FPS probe. */
@@ -111,25 +115,25 @@ export interface SaveData {
   progressSplitNotice: boolean;
   /** v0.8.6: first boss contact already taught the temper-bar wear-down. */
   bossWearSeen: boolean;
+  /** Display name for local leaderboards (empty until set / skipped). */
+  displayName: string;
+  /** True once the first-run rename sheet was shown (confirm or skip). */
+  renameSeen: boolean;
+  /** One-shot notice after SP was migrated to best-star sum. */
+  starsSpNotice: boolean;
 }
 
-/** Points granted each time the player completes another block of levels. */
+/** @deprecated Kept for old comments / tests; SP now comes from best stars. */
 export const SP_PER_CLEAR = 1;
-/** First clears per skill point. 100 levels → 20 points. */
+/** @deprecated Replaced by best-star sum (see SP_PER_STAR in stars.ts). */
 export const LEVELS_PER_SKILL_POINT = 5;
 export const LOADOUT_SLOTS = 3;
 
 /**
- * Progress toward the next skill point from first-clear count.
- * `into === 0` means the last block just filled (or zero clears) → next point in `step` clears.
- * Returns null once the ladder is full (100 first clears → 20 points).
+ * @deprecated Star SP has no drip ladder. Returns null always so UI can hide the old progress line.
  */
-export function skillPointDrip(clearedCount: number): { into: number; step: number; remaining: number } | null {
-  const n = Math.max(0, Math.floor(clearedCount));
-  if (n >= 100) return null;
-  const step = LEVELS_PER_SKILL_POINT;
-  const into = n % step;
-  return { into, step, remaining: into === 0 ? step : step - into };
+export function skillPointDrip(_clearedCount: number): { into: number; step: number; remaining: number } | null {
+  return null;
 }
 /**
  * Skills bought.
@@ -237,9 +241,32 @@ function upgradeBar(ids: readonly string[], known: readonly string[]): string[] 
   }
   return out;
 }
-/** Skill points earned: one per 5 distinct first clears. Replays add nothing. */
+/**
+ * Skill points earned from a cleared-id list (legacy). Prefer earnedFromProgress / earnedFromStars.
+ * Kept so call sites that only have cleared[] still compile during migration; returns 0
+ * so normalizeSave must use bestStars instead.
+ */
 export function earnedFrom(cleared: readonly number[]): number {
-  return Math.floor(new Set(cleared).size / LEVELS_PER_SKILL_POINT) * SP_PER_CLEAR;
+  // Legacy signature: if callers pass only cleared ids without stars, treat as 1★ each.
+  return Math.floor(new Set(cleared).size) * SP_PER_CLEAR;
+}
+
+/** Hero/mage earned SP from a character's bestStars map. */
+export function earnedFromProgress(p: Pick<CharRunProgress, 'bestStars' | 'cleared'>): number {
+  let sum = 0;
+  const stars = p.bestStars ?? {};
+  for (const id of p.cleared) {
+    const k = String(id);
+    const s = stars[k];
+    sum += typeof s === 'number' && Number.isFinite(s) ? Math.min(3, Math.max(0, Math.floor(s))) : 1;
+  }
+  // Also count star keys not yet mirrored into cleared (should not happen).
+  for (const [k, v] of Object.entries(stars)) {
+    const id = Number(k);
+    if (!Number.isFinite(id) || p.cleared.includes(id)) continue;
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) sum += Math.min(3, Math.floor(v));
+  }
+  return sum;
 }
 /** Re-derive `points` from earned − spent; refund everything if over-spent. Returns [state, wasRefunded]. */
 export function reconcileSlot(s: SkillState, earned: number): [SkillState, boolean] {
@@ -249,7 +276,7 @@ export function reconcileSlot(s: SkillState, earned: number): [SkillState, boole
 }
 
 export function emptyProgress(): CharRunProgress {
-  return { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] };
+  return { cleared: [], clears: {}, highestCleared: 0, seenBosses: [], bestTime: {}, bestStars: {} };
 }
 
 function normalizeProgress(raw: Partial<CharRunProgress> | null | undefined): CharRunProgress {
@@ -271,7 +298,24 @@ function normalizeProgress(raw: Partial<CharRunProgress> | null | undefined): Ch
   const seenBosses = Array.isArray(raw?.seenBosses)
     ? [...new Set(raw!.seenBosses!.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= 100))]
     : [];
-  return { cleared, clears, highestCleared, seenBosses };
+  const bestTime: Record<string, number> = {};
+  if (raw?.bestTime && typeof raw.bestTime === 'object') {
+    for (const [k, v] of Object.entries(raw.bestTime)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) bestTime[k] = v;
+    }
+  }
+  const bestStars: Record<string, number> = {};
+  if (raw?.bestStars && typeof raw.bestStars === 'object') {
+    for (const [k, v] of Object.entries(raw.bestStars)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 1) bestStars[k] = Math.min(3, Math.floor(v));
+    }
+  }
+  // Migrate: cleared levels without stars → 1★ each.
+  for (const id of cleared) {
+    const k = String(id);
+    if (!bestStars[k]) bestStars[k] = 1;
+  }
+  return { cleared, clears, highestCleared, seenBosses, bestTime, bestStars };
 }
 
 /** True when no character has cleared anything (cold profile / empty progress). */
@@ -321,6 +365,38 @@ export function recordClear(save: SaveData, levelId: number): { count: number; f
   save.progress[save.character] = p;
   syncTopLevelProgress(save);
   return { count, first };
+}
+
+/**
+ * Update best time / best stars for the active character after a clear.
+ * Returns previous best stars, new best stars, and SP delta (0 if no improvement).
+ */
+export function recordClearMeta(
+  save: SaveData,
+  levelId: number,
+  elapsed: number,
+  stars: number,
+): { prevStars: number; bestStars: number; spDelta: number; bestTime: number; timeImproved: boolean } {
+  const p = progressOf(save);
+  const key = String(levelId);
+  const prevStars = p.bestStars[key] ?? 0;
+  const nextStars = Math.min(3, Math.max(1, Math.floor(stars)));
+  const bestStars = Math.max(prevStars, nextStars);
+  p.bestStars[key] = bestStars;
+  const prevTime = p.bestTime[key];
+  let timeImproved = false;
+  let bestTime = typeof prevTime === 'number' ? prevTime : elapsed;
+  if (typeof prevTime !== 'number' || elapsed < prevTime) {
+    p.bestTime[key] = elapsed;
+    bestTime = elapsed;
+    timeImproved = typeof prevTime === 'number';
+  } else {
+    bestTime = prevTime;
+  }
+  save.progress[save.character] = p;
+  syncTopLevelProgress(save);
+  const spDelta = Math.max(0, bestStars - prevStars);
+  return { prevStars, bestStars, spDelta, bestTime, timeImproved };
 }
 
 /** Save key (v0.6.3: renamed with the repo → `exit-rush`). */
@@ -442,6 +518,9 @@ export function defaultSave(): SaveData {
     progress: { hero: emptyProgress(), mage: emptyProgress(), tech: emptyProgress() },
     progressSplitNotice: false,
     bossWearSeen: false,
+    displayName: '',
+    renameSeen: false,
+    starsSpNotice: false,
   };
 }
 
@@ -539,8 +618,20 @@ export function normalizeSave(parsed: Partial<SaveData> | null | undefined): Sav
     progress = { hero: heroProg, mage: fromMarks('mage'), tech: fromMarks('tech') };
   }
 
-  // Hero SP from hero clears (not shared).
-  const heroEarned = earnedFrom(progress.hero.cleared);
+  // Detect one-shot SP migration from floor(clears/5) → best-star sum.
+  const legacyHeroSp = Math.floor(progress.hero.cleared.length / LEVELS_PER_SKILL_POINT) * SP_PER_CLEAR;
+  const starHeroSp = earnedFromProgress(progress.hero);
+  const rawHeroBest = (rawProgress && typeof rawProgress === 'object' && rawProgress.hero && typeof rawProgress.hero === 'object')
+    ? (rawProgress.hero as { bestStars?: Record<string, unknown> }).bestStars
+    : undefined;
+  const hadMissingStars = progress.hero.cleared.some((id) => !(rawHeroBest && String(id) in rawHeroBest));
+  const starsMigrating =
+    migratingSplit
+    || (hadMissingStars && progress.hero.cleared.length > 0 && starHeroSp !== legacyHeroSp)
+    || (hadMissingStars && progress.hero.cleared.length >= LEVELS_PER_SKILL_POINT);
+
+  // Hero SP from best stars (not shared).
+  const heroEarned = earnedFromProgress(progress.hero);
   const active = Number.isInteger(parsed.activeLoadout) && (parsed.activeLoadout as number) >= 0 && (parsed.activeLoadout as number) < LOADOUT_SLOTS ? (parsed.activeLoadout as number) : 0;
   const rawSlots = Array.isArray(parsed.loadouts) ? parsed.loadouts : [];
   let refunded = false;
@@ -565,7 +656,7 @@ export function normalizeSave(parsed: Partial<SaveData> | null | undefined): Sav
   const rawMage = (parsed as { mage?: Partial<MageProgress> }).mage ?? {};
   const mageActive = Number.isInteger(rawMage.active) && (rawMage.active as number) >= 0 && (rawMage.active as number) < LOADOUT_SLOTS ? (rawMage.active as number) : 0;
   const mageRawSlots = Array.isArray(rawMage.loadouts) ? rawMage.loadouts : [];
-  const mageEarned = earnedFrom(progress.mage.cleared);
+  const mageEarned = earnedFromProgress(progress.mage);
   let mageRefunded = false;
   let weatherRefund = false;
   const slotRefunds: boolean[] = [];
@@ -657,6 +748,11 @@ export function normalizeSave(parsed: Partial<SaveData> | null | undefined): Sav
     progress,
     progressSplitNotice,
     bossWearSeen,
+    displayName: typeof (parsed as { displayName?: unknown }).displayName === 'string'
+      ? String((parsed as { displayName: string }).displayName).trim().slice(0, 16)
+      : '',
+    renameSeen: (parsed as { renameSeen?: unknown }).renameSeen === true,
+    starsSpNotice: (parsed as { starsSpNotice?: unknown }).starsSpNotice === true || starsMigrating,
   };
   syncTopLevelProgress(out);
   // Cold profile repair: never skip L1 FTUE when nobody has cleared a level.
