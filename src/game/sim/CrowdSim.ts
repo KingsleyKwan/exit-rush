@@ -822,6 +822,9 @@ export class CrowdSim {
       }
       later.push(...glass);
     }
+    if (level.packedCorridor) {
+      this.packCorridor(openBays, n, () => people, (d) => { people += d; }, later, rNormal);
+    }
     const rest: PassengerKind[] = [];
     // Hazards first, while the walked-path spots are still empty.
     for (const kind of later) {
@@ -887,6 +890,47 @@ export class CrowdSim {
       q += made;
     }
     this.boardBudget = Math.max(0, this.boardBudget - q);
+  }
+
+
+  /**
+   * P7: dense immobile vestibule / door-corridor soft-block.
+   * Extra posted normals beside open bays; aisle (seat gap) stays relatively sparse.
+   * Does not cover the door gap itself — green exit markers stay valid.
+   */
+  private packCorridor(
+    openBays: readonly number[],
+    cap: number,
+    peopleOf: () => number,
+    addPeople: (n: number) => void,
+    later: PassengerKind[],
+    rNormal: number,
+  ): void {
+    const wall = -1.52;
+    const extras: { x: number; z: number; yaw: number }[] = [];
+    for (const bay of openBays) {
+      // Deeper vestibule stacks (still clear of gap centre).
+      for (const dz of [-0.72, -0.28, 0.28, 0.72]) {
+        extras.push({ x: wall + 0.22, z: bay + dz, yaw: Math.PI / 2 });
+      }
+      // Soft wall one step into the car (corridor choke), not the aisle centre.
+      for (const dz of [-0.55, 0.55]) {
+        extras.push({ x: wall + 0.55, z: bay + dz, yaw: Math.PI / 2 });
+      }
+    }
+    for (const home of extras) {
+      if (peopleOf() >= cap + 6) break; // allow slight overfill for density feel
+      if (!this.canFit(home.x, home.z, rNormal)) continue;
+      if (this.coversGap(home.x, home.z, rNormal, this.bayOf(home.z))) continue;
+      const nIdx = later.indexOf('normal');
+      if (nIdx >= 0) later.splice(nIdx, 1);
+      const a = this.makeAgent('normal', home.x, home.z, 'rider');
+      a.posted = true;
+      a.seatYaw = home.yaw;
+      // Heavier plant: stay put even under soft bumps.
+      a.body.mass = Math.max(a.body.mass, 2.4);
+      addPeople(1);
+    }
   }
 
   // ------------------------------------------------------------------ bosses
