@@ -144,6 +144,27 @@ class Builder {
     g.computeVertexNormals();
     return g;
   }
+
+  /** Outline-only shell (not part of the visible body mesh). */
+  addShell(geo: THREE.BufferGeometry, pos: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]): void {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    geo.dispose();
+    g.deleteAttribute('uv');
+    this.m.compose(new THREE.Vector3(...pos), this.q.identity(), new THREE.Vector3(...scale));
+    const o = g.clone();
+    o.computeBoundingBox();
+    const bb = o.boundingBox!;
+    const ctr = bb.getCenter(new THREE.Vector3());
+    const sz = bb.getSize(new THREE.Vector3());
+    const f = (s: number, k: number) => (s * k + 2 * OUTLINE_T) / Math.max(1e-4, s * k);
+    o.translate(-ctr.x, -ctr.y, -ctr.z);
+    o.scale(f(sz.x, scale[0]), f(sz.y, scale[1]), f(sz.z, scale[2]));
+    o.translate(ctr.x, ctr.y, ctr.z);
+    o.applyMatrix4(this.m);
+    o.deleteAttribute('normal');
+    this.shell.push(o);
+    g.dispose();
+  }
 }
 
 const shade = (hex: number, k: number): number => {
@@ -339,7 +360,8 @@ function buildCharacter(s: Spec): { geo: THREE.BufferGeometry; shell: THREE.Buff
   }
 
   // ---- head
-  b.add(new THREE.IcosahedronGeometry(R, 1), s.skin, [0, HY, 0], undefined, [1, 0.94, 0.92], O);
+  // Visible skull only — head glow is one smooth shell below (not faceted edges).
+  b.add(new THREE.IcosahedronGeometry(R, 1), s.skin, [0, HY, 0], undefined, [1, 0.94, 0.92]);
   const zOn = (x: number, y: number): number => {
     const u = x / R;
     const v = (y - HY) / (0.94 * R);
@@ -413,18 +435,15 @@ function buildCharacter(s: Spec): { geo: THREE.BufferGeometry; shell: THREE.Buff
         new THREE.BoxGeometry(xHalf * 2, (band.y1 - band.y0) * R, zFront + zBack),
         shade(color, band.k),
         [0, HY + ((band.y0 + band.y1) / 2) * R, (zFront - zBack) / 2],
-        undefined,
-        undefined,
-        O,
       );
     }
   };
   const nape = (): void => {
-    b.add(new THREE.BoxGeometry(R * 1.65, R * 0.7, R * 0.46), H, [0, HY - 0.005, -R * 0.78], undefined, undefined, O);
+    b.add(new THREE.BoxGeometry(R * 1.65, R * 0.7, R * 0.46), H, [0, HY - 0.005, -R * 0.78]);
   };
   const sideburns = (): void => {
     for (const sx of [-1, 1]) {
-      b.add(new THREE.BoxGeometry(R * 0.42, R * 0.5, R * 1.0), H, [sx * R * 0.8, HY + R * 0.1, -R * 0.12], undefined, undefined, O);
+      b.add(new THREE.BoxGeometry(R * 0.42, R * 0.5, R * 1.0), H, [sx * R * 0.8, HY + R * 0.1, -R * 0.12]);
     }
   };
   const fringe = (): void => {
@@ -445,14 +464,14 @@ function buildCharacter(s: Spec): { geo: THREE.BufferGeometry; shell: THREE.Buff
   if (s.cap !== undefined) {
     crownBands(s.cap);
     // Brim tips down toward +Z. +rotX sends the front of a bar forward and down.
-    b.add(new THREE.BoxGeometry(R * 1.9, 0.03, R * 0.7), s.cap, [0, HY + R * 0.46, R * 0.78], [0.22, 0, 0], undefined, O);
+    b.add(new THREE.BoxGeometry(R * 1.9, 0.03, R * 0.7), s.cap, [0, HY + R * 0.46, R * 0.78], [0.22, 0, 0]);
     nape();
     sideburns();
   } else if (s.hat !== undefined) {
     // The hat crown is the seal. Hair only shows at the nape and temples.
     crownBands(s.hat);
     const hatCol = s.hat;
-    b.add(new THREE.BoxGeometry(R * 2.55, 0.04, R * 2.4), hatCol, [0, HY + R * 0.38, 0], [-0.06, 0, 0], undefined, O);
+    b.add(new THREE.BoxGeometry(R * 2.55, 0.04, R * 2.4), hatCol, [0, HY + R * 0.38, 0], [-0.06, 0, 0]);
     b.add(new THREE.BoxGeometry(R * 1.5, 0.04, R * 1.35), shade(hatCol, 0.78), [0, HY + R * 0.55, -0.01]);
     nape();
     sideburns();
@@ -470,27 +489,32 @@ function buildCharacter(s: Spec): { geo: THREE.BufferGeometry; shell: THREE.Buff
         break;
       case 'bun':
         fringe();
-        b.add(new THREE.IcosahedronGeometry(0.1 * hs, 1), H, [0, HY + R * 0.95, -R * 0.55], undefined, undefined, O);
+        b.add(new THREE.IcosahedronGeometry(0.1 * hs, 1), H, [0, HY + R * 0.95, -R * 0.55]);
         break;
       case 'long':
         fringe();
         // Soft purple sheets (no dark icosahedrons — those read as black blobs from iso cam)
         for (const sx of [-1, 1]) {
-          b.add(new THREE.BoxGeometry(0.12 * hs, 0.38 * hs, 0.14 * hs), H, [sx * R * 0.95, HY - 0.12, -0.08], [0.15, 0, sx * 0.2], undefined, O);
-          b.add(new THREE.BoxGeometry(0.1 * hs, 0.28 * hs, 0.12 * hs), shade(H, 1.15), [sx * R * 1.05, HY - 0.22, -0.02], [0.25, 0, sx * 0.15], undefined, O);
+          b.add(new THREE.BoxGeometry(0.12 * hs, 0.38 * hs, 0.14 * hs), H, [sx * R * 0.95, HY - 0.12, -0.08], [0.15, 0, sx * 0.2]);
+          b.add(new THREE.BoxGeometry(0.1 * hs, 0.28 * hs, 0.12 * hs), shade(H, 1.15), [sx * R * 1.05, HY - 0.22, -0.02], [0.25, 0, sx * 0.15]);
         }
-        b.add(new THREE.BoxGeometry(R * 1.4, 0.22 * hs, R * 0.7), H, [0, HY - 0.08, -R * 0.85], undefined, undefined, O);
+        b.add(new THREE.BoxGeometry(R * 1.4, 0.22 * hs, R * 0.7), H, [0, HY - 0.08, -R * 0.85]);
         break;
       case 'pigtails':
         fringe();
         for (const sx of [-1, 1]) {
-          b.add(new THREE.IcosahedronGeometry(0.075 * hs, 1), H, [sx * R * 1.1, HY - 0.04, -0.05], undefined, undefined, O);
+          b.add(new THREE.IcosahedronGeometry(0.075 * hs, 1), H, [sx * R * 1.1, HY - 0.04, -0.05]);
           b.add(new THREE.BoxGeometry(0.04, 0.04, 0.04), 0xe8475f, [sx * R * 1.02, HY + 0.02, -0.03]);
         }
         break;
       default:
         fringe();
     }
+  }
+  if (O) {
+    // One smooth outer head silhouette — avoids stacked box/icosa edge glow.
+    const sg = new THREE.SphereGeometry(R * 1.18, 20, 16);
+    b.addShell(sg, [0, HY + R * 0.06, -R * 0.06], [1.06, 1.22, 1.14]);
   }
   if (s.visor !== undefined) {
     const vy = HY + R * 0.04;
