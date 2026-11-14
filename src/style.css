@@ -2696,7 +2696,11 @@ button.tier-size { border: 0; color: inherit; font: inherit; cursor: pointer; }
 .title-main .sp-drip { margin-top: 6px; }
 .sp-drip-end { color: #5a6a80; font-weight: 700; }
 
-/* ===== Clear wipe (P1) ===== */
+/* ===== Clear wipe (P1) =====
+   Full-height black panels start off-screen L/R, slide in until they meet,
+   exit logo pops, logo pops off, panels slide back out.
+   CSS keyframes (not JS transitions) so WKWebView actually plays the motion.
+   Initial transform is in CSS so the first paint is already off-screen. */
 .clear-wipe {
   position: absolute;
   inset: 0;
@@ -2704,6 +2708,10 @@ button.tier-size { border: 0; color: inherit; font: inherit; cursor: pointer; }
   pointer-events: auto;
   overflow: hidden;
   touch-action: none;
+  --wipe-close-ms: 480ms;
+  --wipe-open-ms: 450ms;
+  --wipe-icon-in-ms: 280ms;
+  --wipe-icon-out-ms: 180ms;
 }
 .clear-wipe-panel {
   position: absolute;
@@ -2712,16 +2720,59 @@ button.tier-size { border: 0; color: inherit; font: inherit; cursor: pointer; }
   width: 50.5%;
   background: #05070c;
   will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
-.clear-wipe-panel.left { left: 0; transform-origin: left center; }
-.clear-wipe-panel.right { right: 0; transform-origin: right center; }
+.clear-wipe-panel.left {
+  left: 0;
+  transform: translate3d(-100%, 0, 0);
+}
+.clear-wipe-panel.right {
+  right: 0;
+  transform: translate3d(100%, 0, 0);
+}
+.clear-wipe.closing .clear-wipe-panel.left {
+  animation: wipe-close-left var(--wipe-close-ms) cubic-bezier(0.55, 0.05, 0.9, 0.45) both;
+}
+.clear-wipe.closing .clear-wipe-panel.right {
+  animation: wipe-close-right var(--wipe-close-ms) cubic-bezier(0.55, 0.05, 0.9, 0.45) both;
+}
+/* Pin closed after the meet so removing the close animation cannot flash them open. */
+.clear-wipe.covered .clear-wipe-panel.left {
+  transform: translate3d(0, 0, 0);
+}
+.clear-wipe.covered .clear-wipe-panel.right {
+  transform: translate3d(0, 0, 0);
+}
+.clear-wipe.opening .clear-wipe-panel.left {
+  animation: wipe-open-left var(--wipe-open-ms) cubic-bezier(0.15, 0.85, 0.35, 1) both;
+}
+.clear-wipe.opening .clear-wipe-panel.right {
+  animation: wipe-open-right var(--wipe-open-ms) cubic-bezier(0.15, 0.85, 0.35, 1) both;
+}
+@keyframes wipe-close-left {
+  from { transform: translate3d(-100%, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+@keyframes wipe-close-right {
+  from { transform: translate3d(100%, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+@keyframes wipe-open-left {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-100%, 0, 0); }
+}
+@keyframes wipe-open-right {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(100%, 0, 0); }
+}
 .clear-wipe-icon {
   position: absolute;
   left: 50%;
   top: 50%;
   width: min(22vmin, 112px);
   height: auto;
-  transform: translate(-50%, -50%) scale(0.6);
+  transform: translate(-50%, -50%) scale(0.55);
   opacity: 0;
   z-index: 2;
   border-radius: 18%;
@@ -2731,10 +2782,28 @@ button.tier-size { border: 0; color: inherit; font: inherit; cursor: pointer; }
   -webkit-user-drag: none;
 }
 .clear-wipe.impact .clear-wipe-icon {
+  animation: wipe-icon-in var(--wipe-icon-in-ms) cubic-bezier(0.2, 1.55, 0.3, 1) both;
   filter: drop-shadow(0 0 14px rgba(220, 255, 230, 0.55));
 }
-@media (prefers-reduced-motion: reduce) {
-  .clear-wipe-panel { transition: none !important; }
+.clear-wipe.holding .clear-wipe-icon {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+.clear-wipe.icon-out .clear-wipe-icon {
+  animation: wipe-icon-out var(--wipe-icon-out-ms) ease-in both;
+}
+.clear-wipe.opening .clear-wipe-icon {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.7);
+}
+@keyframes wipe-icon-in {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.55); }
+  70% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes wipe-icon-out {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(0.7); }
 }
 
 /* Clear time + stars on win */

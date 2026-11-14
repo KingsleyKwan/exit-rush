@@ -1711,7 +1711,14 @@ export class Game {
           this.resultDelay = 99;
           this.train.setDoorsOpen(true);
           this.train.setWarning(0);
-          void playClearWipe({ parent: document.getElementById('ui-root') }).then(() => {
+          void playClearWipe({
+            // Mount on #app so the win-screen rerender of #ui-root cannot unmount the wipe.
+            parent: document.getElementById('app'),
+            onCovered: () => {
+              // Swap to the result UI while the panels are closed, then reveal it as they open.
+              if (this.sim?.result === 'win' && this.screen === 'playing') this.onWin();
+            },
+          }).then(() => {
             this.clearWiping = false;
             this.resultDelay = 0;
             if (this.sim?.result === 'win' && this.screen === 'playing') this.onWin();
