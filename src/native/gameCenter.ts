@@ -42,8 +42,16 @@ type PlayGamesApi = {
 
 let ready: Promise<boolean> | null = null;
 
+function iosNative(): boolean {
+  try {
+    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+  } catch {
+    return false;
+  }
+}
+
 async function api(): Promise<PlayGamesApi | null> {
-  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'ios') return null;
+  if (!iosNative()) return null;
   try {
     const mod = await import('@idleflowgames/capacitor-play-games');
     return (mod as { PlayGames: PlayGamesApi }).PlayGames;
@@ -52,22 +60,27 @@ async function api(): Promise<PlayGamesApi | null> {
   }
 }
 
-/** Silent init + sign-in. Safe to call often. */
+/** Silent init + sign-in. Safe to call often. Never rejects (Web has no Game Center). */
 export async function ensureGameCenter(): Promise<boolean> {
-  if (!ready) {
-    ready = (async () => {
-      const pg = await api();
-      if (!pg) return false;
-      try {
-        await pg.initialize();
-        const { signedIn } = await pg.signIn({ silent: true });
-        return signedIn;
-      } catch {
-        return false;
-      }
-    })();
+  try {
+    if (!ready) {
+      ready = (async () => {
+        const pg = await api();
+        if (!pg) return false;
+        try {
+          await pg.initialize();
+          const { signedIn } = await pg.signIn({ silent: true });
+          return signedIn;
+        } catch {
+          return false;
+        }
+      })();
+    }
+    return await ready;
+  } catch {
+    ready = Promise.resolve(false);
+    return false;
   }
-  return ready;
 }
 
 /** Interactive sign-in (call from a button tap). */
@@ -140,5 +153,5 @@ export async function showAllOnlineLeaderboards(): Promise<boolean> {
 }
 
 export function gameCenterAvailable(): boolean {
-  return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+  return iosNative();
 }

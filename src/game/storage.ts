@@ -102,7 +102,10 @@ export interface SaveData {
    * v0.8: selected character. v0.8.1: each character has its own clears / SP (see `progress`).
    */
   character: CharacterIdSave;
-  /** Cache only — StoreKit / RevenueCat is the truth on iOS. */
+  /**
+   * Verified non-consumables. Kept for offline / Airplane Mode.
+   * A failed StoreKit read must not clear this.
+   */
   entitlementCache: { mage: boolean; tech: boolean; noAds: boolean; at: number };
   mage: MageProgress;
   tech: TechProgress;
@@ -465,6 +468,17 @@ function migrateOnce(): void {
  * quota exceeded, storage blocked). Progress then lasts for the session only.
  */
 let memory: string | null = null;
+/**
+ * When localStorage cannot take the native blob, `loadSave` must use this
+ * copy. Otherwise an older localStorage value or a fresh default wins.
+ */
+let preferMemory = false;
+
+/** Plant a JSON blob for `loadSave` without writing localStorage. */
+export function seedMemorySave(json: string, prefer: boolean): void {
+  memory = json;
+  preferMemory = prefer;
+}
 
 export function defaultSkills(): SkillState {
   return {
@@ -839,6 +853,7 @@ export function normalizeSave(parsed: Partial<SaveData> | null | undefined): Sav
 
 function readRaw(): string | null {
   migrateOnce();
+  if (preferMemory && memory != null) return memory;
   try {
     const raw = localStorage.getItem(KEY);
     if (raw != null) return raw;
@@ -861,15 +876,51 @@ export function loadSave(): SaveData {
 /**
  * Persist the save. Never throws: on failure the data is kept in memory for this
  * session and `false` is returned so the caller can warn the player once.
+ *
+ * On iOS cold start this stays closed until `saveBridge` finishes reading
+ * Preferences. A default blob must not land in localStorage or the native
+ * mirror before that read — that used to replace the on-device save.
  */
+let durableSaves = true;
 let mirrorSave: ((json: string) => void) | null = null;
+
+/** Block disk / native writes. In-memory `SaveData` objects are left as they are. */
+export function holdDurableSaves(): void {
+  durableSaves = false;
+}
+
+/** Re-open disk / native writes after hydration. */
+export function releaseDurableSaves(): void {
+  durableSaves = true;
+}
 
 /** Native shell registers a Preferences mirror. Web leaves this unset. */
 export function setSaveMirror(fn: ((json: string) => void) | null): void {
   mirrorSave = fn;
 }
 
+/**
+ * StoreKit flags only. Level stars, coins, clears, and loadouts stay put.
+ * Safe to call on every refresh / restore.
+ */
+export function patchEntitlementCache(
+  save: SaveData,
+  cache: { mage: boolean; tech: boolean; noAds: boolean },
+): void {
+  const mage = cache.mage === true;
+  const tech = cache.tech === true;
+  save.entitlementCache = {
+    mage,
+    tech,
+    noAds: cache.noAds === true || mage || tech,
+    at: Date.now(),
+  };
+}
+
 export function writeSave(data: SaveData): boolean {
+  // Dropped on purpose: hydration has not finished, so this must not become
+  // the blob that replaces Preferences.
+  if (!durableSaves) return true;
   // v0.7: the active loadout slot mirrors `skills`.
   if (Array.isArray(data.loadouts) && data.loadouts[data.activeLoadout]) data.loadouts[data.activeLoadout] = { ...data.skills };
   // v0.8.1: keep top-level cleared mirrors equal to the active character.
@@ -881,11 +932,14 @@ export function writeSave(data: SaveData): boolean {
     return false;
   }
   memory = json;
+  preferMemory = false;
   try {
     localStorage.setItem(KEY, json);
     mirrorSave?.(json);
     return true;
   } catch {
+    // Session copy wins when the disk write failed (quota / blocked storage).
+    preferMemory = true;
     return false;
   }
 }

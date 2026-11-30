@@ -1,4 +1,30 @@
 /** HCR Web Audio SFX — original synth only. */
+
+function audioCtor(): typeof AudioContext {
+  return (
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext ??
+    AudioContext
+  );
+}
+
+/**
+ * Context created inside a user gesture. Hydration can finish after that
+ * tap; the game must reuse this context or iOS will ignore a later resume().
+ */
+let primedCtx: AudioContext | null = null;
+
+/** Call synchronously from the first pointer / touch / key event. */
+export function primeAudioFromGesture(): void {
+  try {
+    const Ctor = audioCtor();
+    if (!primedCtx) primedCtx = new Ctor();
+    if (primedCtx.state !== 'running') void primedCtx.resume().catch(() => undefined);
+  } catch {
+    /* no audio on this browser */
+  }
+}
+
 export interface AudioSettings {
   master: number;
   music: number;
@@ -70,10 +96,9 @@ export class GameAudio {
   }
   private ensure(): AudioContext {
     if (!this.ctx) {
-      const Ctor =
-        window.AudioContext ??
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      this.ctx = new Ctor();
+      const Ctor = audioCtor();
+      this.ctx = primedCtx ?? new Ctor();
+      primedCtx = this.ctx;
       this.master = this.ctx.createGain();
       this.musicBus = this.ctx.createGain();
       this.sfxBus = this.ctx.createGain();
@@ -91,8 +116,11 @@ export class GameAudio {
   unlock(): void {
     try {
       const ctx = this.ensure();
-      if (ctx.state !== 'running' && !this.isHidden()) void ctx.resume().catch(() => undefined);
+      // Always attempt resume inside the gesture. iOS Safari / Chrome reject
+      // a resume that waits until a later turn, and `document.hidden` can
+      // still be true for a beat after the tap that brought us back.
       this.unlocked = true;
+      if (ctx.state !== 'running') void ctx.resume().catch(() => undefined);
       this.primeVoice();
     } catch {
       this.unlocked = false;
@@ -105,9 +133,11 @@ export class GameAudio {
     const ctx = this.ctx;
     if (ctx && ctx.state === 'running') void ctx.suspend().catch(() => undefined);
   }
-  resume(): void {
+  /** `force` skips the hidden check — the OS already said the app is active. */
+  resume(force = false): void {
     const ctx = this.ctx;
-    if (!ctx || !this.unlocked || this.isHidden()) return;
+    if (!ctx || !this.unlocked) return;
+    if (!force && this.isHidden()) return;
     if (ctx.state !== 'running') void ctx.resume().catch(() => undefined);
   }
   private sfx(): AudioNode {

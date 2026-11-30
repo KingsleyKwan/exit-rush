@@ -8,7 +8,7 @@
  * Replace with real AdMob IDs before production (see docs/APP_STORE.md).
  */
 import { IS_STORE_BUILD } from '../game/platform';
-import { entitlements } from '../game/entitlements';
+import { entitlements, whenEntitlementsSettled } from '../game/entitlements';
 
 /** Google iOS demo interstitial — safe for TestFlight; replace via VITE_ADMOB_INTERSTITIAL_ID. */
 export const GOOGLE_TEST_INTERSTITIAL_ID = 'ca-app-pub-3940256099942544/4411468910';
@@ -52,6 +52,10 @@ async function loadPlugin() {
 export async function initAds(): Promise<void> {
   if (!IS_STORE_BUILD || !nativeRuntime()) return;
   if (ready) return;
+  // No consent form and no interstitial until StoreKit has answered
+  // (or the offline cache deadline has passed).
+  await whenEntitlementsSettled();
+  if (entitlements().interstitialsOff()) return;
   try {
     const { AdMob, AdmobConsentStatus } = await loadPlugin();
     await AdMob.initialize();
@@ -77,6 +81,7 @@ export async function initAds(): Promise<void> {
 /** Prefetch an interstitial (npa). Safe to call often; coalesces in-flight loads. */
 export async function prepareInterstitial(): Promise<boolean> {
   if (!IS_STORE_BUILD || !nativeRuntime()) return false;
+  await whenEntitlementsSettled();
   if (entitlements().interstitialsOff()) return false;
   if (!ready) return false;
   if (prepared) return true;
@@ -110,6 +115,7 @@ export async function maybeShowInterstitialAfterClear(
 ): Promise<void> {
   if (!shouldOfferInterstitial(level, wasFirstClear)) return;
   if (!IS_STORE_BUILD || !nativeRuntime()) return;
+  await whenEntitlementsSettled();
   if (entitlements().interstitialsOff()) return;
   if (!ready) return;
   try {

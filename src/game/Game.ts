@@ -155,6 +155,8 @@ export class Game {
   private acc = 0;
   private hitStop = 0;
   private raf = 0;
+  /** False after dispose, so a late OS resume cannot restart the loop. */
+  private alive = true;
   private lastT = 0;
   /** Real seconds since boot (render clock). */
   clock = 0;
@@ -247,6 +249,8 @@ export class Game {
     this.lastT = performance.now();
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
+    // Loaded in a background tab: visibilitychange will not fire until it flips.
+    if (document.hidden) this.onBackground();
   }
 
 
@@ -342,16 +346,26 @@ export class Game {
     this.input.reset();
     this.shoveBtn = false;
     this.audio.suspend();
+    this.stopLoop();
   };
 
-  /** Capacitor pause. Same path as hiding the tab: the door timer must not run. */
+  /** Capacitor pause / appStateChange inactive. The door timer must not run. */
   noteOsBackground(): void {
     this.onBackground();
   }
 
-  /** Capacitor resume. Audio may come back; the run stays paused until Resume. */
+  /**
+   * Capacitor resume / appStateChange active.
+   * Audio may come back; the run stays paused until Resume.
+   * Do not wait on `document.hidden` — WKWebView often stays "visible"
+   * across the native transition, or flips a beat later.
+   */
   noteOsForeground(): void {
-    this.onForeground();
+    this.lastT = performance.now();
+    this.acc = 0;
+    this.probe.restart();
+    this.kickLoop();
+    this.audio.resume(true);
   }
 
   /** Back in view: resume audio, but the run stays paused until the player taps Resume. */
@@ -360,8 +374,25 @@ export class Game {
     this.lastT = performance.now();
     this.acc = 0;
     this.probe.restart();
+    this.kickLoop();
     this.audio.resume();
   };
+
+  private stopLoop(): void {
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+
+  private kickLoop(): void {
+    if (!this.alive || this.raf) return;
+    this.lastT = performance.now();
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  /** Entitlement flags changed. Repaint; the save's stars and coins are already intact. */
+  noteEntitlements(): void {
+    this.hooks.onState();
+  }
 
   private onWindowBlur = (): void => {
     this.pause(true);
@@ -1831,7 +1862,8 @@ export class Game {
   }
 
   dispose(): void {
-    cancelAnimationFrame(this.raf);
+    this.alive = false;
+    this.stopLoop();
     window.removeEventListener('resize', this.onResize);
     document.removeEventListener('visibilitychange', this.onVisibility);
     window.removeEventListener('pagehide', this.onBackground);

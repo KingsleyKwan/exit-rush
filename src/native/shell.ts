@@ -22,30 +22,42 @@ function nativeRuntime(): boolean {
 
 export async function startNativeShell(game: NativeGame): Promise<void> {
   if (!nativeRuntime()) return;
-  const [{ App }, { StatusBar, Style }, { Haptics, ImpactStyle, NotificationType }] = await Promise.all([
-    import('@capacitor/app'),
-    import('@capacitor/status-bar'),
-    import('@capacitor/haptics'),
-  ]);
-  await StatusBar.setStyle({ style: Style.Dark }).catch(() => undefined);
-  await StatusBar.setOverlaysWebView({ overlay: true }).catch(() => undefined);
-  await App.addListener('pause', () => game.noteOsBackground());
-  await App.addListener('resume', () => {
-    game.noteOsForeground();
-    // WKWebView can leave AudioContext 'interrupted' after a call. The next tap also unlocks.
-    game.audio.unlock();
-  });
-  setNativeHaptics((pattern) => {
-    if (Array.isArray(pattern)) {
-      const fail = pattern.length > 2;
-      void Haptics.notification({ type: fail ? NotificationType.Error : NotificationType.Success }).catch(() => undefined);
-      return;
-    }
-    const style = pattern <= 15 ? ImpactStyle.Light : pattern <= 40 ? ImpactStyle.Medium : ImpactStyle.Heavy;
-    void Haptics.impact({ style }).catch(() => undefined);
-  });
-  // AdMob: non-personalized interstitials (see src/native/ads.ts). Fail quietly.
-  void import('./ads').then(({ initAds }) => initAds()).catch(() => undefined);
+  try {
+    const [{ App }, { StatusBar, Style }, { Haptics, ImpactStyle, NotificationType }] = await Promise.all([
+      import('@capacitor/app'),
+      import('@capacitor/status-bar'),
+      import('@capacitor/haptics'),
+    ]);
+    await StatusBar.setStyle({ style: Style.Dark }).catch(() => undefined);
+    await StatusBar.setOverlaysWebView({ overlay: true }).catch(() => undefined);
+    const background = () => game.noteOsBackground();
+    const foreground = () => {
+      game.noteOsForeground();
+      // WKWebView can leave AudioContext 'interrupted' after a call. The next tap also unlocks.
+      game.audio.unlock();
+    };
+    // pause/resume are background/foreground. appStateChange also covers
+    // willResignActive / didBecomeActive, which visibilitychange can miss.
+    await App.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) foreground();
+      else background();
+    });
+    await App.addListener('pause', background);
+    await App.addListener('resume', foreground);
+    setNativeHaptics((pattern) => {
+      if (Array.isArray(pattern)) {
+        const fail = pattern.length > 2;
+        void Haptics.notification({ type: fail ? NotificationType.Error : NotificationType.Success }).catch(() => undefined);
+        return;
+      }
+      const style = pattern <= 15 ? ImpactStyle.Light : pattern <= 40 ? ImpactStyle.Medium : ImpactStyle.Heavy;
+      void Haptics.impact({ style }).catch(() => undefined);
+    });
+    // AdMob: non-personalized interstitials (see src/native/ads.ts). Fail quietly.
+    void import('./ads').then(({ initAds }) => initAds()).catch(() => undefined);
+  } catch {
+    /* missing plugin — web loop, audio, and haptics fallback keep running */
+  }
 }
 
 let awake = false;

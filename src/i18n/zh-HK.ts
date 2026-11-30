@@ -208,6 +208,7 @@ export const zhHK: Dict = {
   charBuy: '購買',
   charTry: '試玩',
   charRestore: '恢復購買',
+  charChecking: '睇緊購買紀錄…',
   charNote: '每個角色有自己嘅關卡進度。網頁試玩版：全部角色已解鎖。',
   charCleared: '已通關',
   charProgressOf: '進度屬於',

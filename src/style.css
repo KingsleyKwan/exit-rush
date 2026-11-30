@@ -463,6 +463,9 @@ button {
 .setting.on { color: #fff; border-color: rgba(255, 201, 64, 0.6) !important; }
 .setting.on .ico { color: var(--gold); }
 .settings-row .setting[data-act="restore"] { flex: 1 1 100%; }
+.settings-row button:disabled,
+.char-actions button:disabled,
+.char-footer button:disabled { opacity: 0.55; }
 
 .sfx-note,
 .howto {

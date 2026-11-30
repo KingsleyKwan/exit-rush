@@ -1,8 +1,9 @@
 import { Game } from './game/Game';
+import { primeAudioFromGesture } from './game/Audio';
 import { renderUI } from './ui/renderUI';
 import { loadGameFonts } from './game/fonts';
-import { setSaveMirror } from './game/storage';
-import { entitlements, setEntitlementPersister } from './game/entitlements';
+import { patchEntitlementCache, setSaveMirror } from './game/storage';
+import { entitlements, setEntitlementPersister, setEntitlementsSettledListener } from './game/entitlements';
 import { hydrateNativeSave, mirrorSaveToNative } from './native/saveBridge';
 import { startNativeShell, syncKeepAwake } from './native/shell';
 import { ensureGameCenter } from './native/gameCenter';
@@ -41,6 +42,19 @@ function lockPageZoom(): void {
 }
 
 lockPageZoom();
+
+// Arm audio before hydration. A tap during the native save read still counts
+// as the user gesture iOS needs to resume AudioContext.
+let unlockAudio: (() => void) | null = null;
+let sawGesture = false;
+const onFirstGesture = () => {
+  sawGesture = true;
+  primeAudioFromGesture();
+  unlockAudio?.();
+};
+for (const type of ['pointerdown', 'touchstart', 'keydown'] as const) {
+  window.addEventListener(type, onFirstGesture, { capture: true, passive: true });
+}
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const uiRoot = document.getElementById('ui-root') as HTMLElement;
@@ -82,14 +96,20 @@ async function boot(): Promise<void> {
   });
 
   setEntitlementPersister((cache) => {
-    game.save.entitlementCache = { ...cache, at: Date.now() };
+    // Cache fields only. Stars, coins, clears, and loadouts stay on `game.save`.
+    patchEntitlementCache(game.save, cache);
     if (!entitlements().canPlay(game.save.character)) game.save.character = 'hero';
     game.persist();
+    game.noteEntitlements();
   });
+  setEntitlementsSettledListener(() => game.noteEntitlements());
+
+  unlockAudio = () => game.audio.unlock();
+  if (sawGesture) game.audio.unlock();
 
   renderUI(uiRoot, game);
   void startNativeShell(game);
-  void entitlements().refresh();
+  void entitlements().refresh().catch(() => undefined);
   void ensureGameCenter();
 
   // First launch stays on the start screen so a new player can see the other characters
@@ -98,15 +118,8 @@ async function boot(): Promise<void> {
     window.setTimeout(() => game.consumeRespecNotice(), 600);
   });
 
-  // Unlock audio on the first gesture, and re-resume it on later gestures if the
-  // OS suspended / interrupted it (iOS after calls, backgrounding, etc.).
-  window.addEventListener(
-    'pointerdown',
-    () => {
-      game.audio.unlock();
-    },
-    { passive: true },
-  );
+  // Later gestures re-resume audio if the OS suspended it (calls, backgrounding).
+  // The capture listener above already covers the first tap.
 }
 
 void boot();
