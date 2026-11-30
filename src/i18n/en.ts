@@ -200,6 +200,8 @@ export interface Dict {
   charBuy: string;
   charTry: string;
   charRestore: string;
+  /** Shown while StoreKit has not answered yet. Not a buy button. */
+  charChecking: string;
   charNote: string;
   charIapStub: string;
   charIapOk: string;
@@ -593,6 +595,7 @@ export const en: Dict = {
   charBuy: 'Buy',
   charTry: 'Try',
   charRestore: 'Restore Purchases',
+  charChecking: 'Checking purchases…',
   charNote: 'Each character has its own level progress. Web demo: all characters unlocked.',
   charCleared: 'Cleared',
   charProgressOf: 'Progress for',

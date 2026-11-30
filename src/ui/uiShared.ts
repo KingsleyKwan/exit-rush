@@ -1,4 +1,5 @@
 import { t, getLang } from '../i18n';
+import { publicUrl } from '../game/publicUrl';
 import type { Game } from '../game/Game';
 import { isLevelUnlocked, playableLevels, type LevelDef } from '../game/levels';
 import { progressOf } from '../game/storage';
@@ -13,8 +14,12 @@ export function el(html: string): HTMLElement {
   return d.firstElementChild as HTMLElement;
 }
 
-/** Absolute URL for a file in /public (resolves against the page URL — works under /exit-rush/). */
-export const asset = (f: string): string => new URL(f, document.baseURI).href;
+/**
+ * URL for a file in /public. Uses Vite's base so GitHub Pages (`/exit-rush/`)
+ * and `capacitor://localhost/` both resolve. A page URL without a trailing
+ * slash must not drop the subpath.
+ */
+export const asset = (f: string): string => publicUrl(f);
 
 export type PortraitKind = 'hero' | PassengerKind;
 export const PORTRAITS: PortraitKind[] = ['hero', 'normal', 'stench', 'family', 'brat', 'couple', 'angry', 'luggage', 'squat', 'loud'];

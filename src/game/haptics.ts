@@ -22,7 +22,11 @@ export function haptic(pattern: number | number[], minGapMs = 45): void {
   last = now;
   if (native) {
     try {
-      native(pattern);
+      const ret: unknown = native(pattern);
+      const thenable = ret as { then?: (onOk: () => void, onErr: () => void) => void } | null;
+      if (thenable && typeof thenable.then === 'function') {
+        thenable.then(() => undefined, () => undefined);
+      }
     } catch {
       /* plugin missing */
     }

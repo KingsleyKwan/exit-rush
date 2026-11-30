@@ -62,13 +62,34 @@ function wireCommon(scope: ParentNode, game: Game): void {
   on('icons', () => game.setTypeIcons(!game.save.typeIcons));
   on('mute', () => game.toggleMute());
   on('restore', () => {
-    void entitlements().restore().then((restored) => {
-      const dict = t();
-      if (!restored) game.toast(dict.charIapUnavailable);
-      else if (restored.mage || restored.tech || restored.noAds) game.toast(dict.charRestoreDone);
-      else game.toast(dict.charRestoreEmpty);
-      rerender(game);
-    });
+    const buttons = [...scope.querySelectorAll<HTMLButtonElement>('[data-act="restore"]')];
+    if (buttons.some((b) => b.dataset.busy === '1')) return;
+    for (const b of buttons) {
+      b.dataset.busy = '1';
+      b.disabled = true;
+      b.setAttribute('aria-busy', 'true');
+    }
+    const finish = () => {
+      for (const b of buttons) {
+        if (!b.isConnected) continue;
+        b.dataset.busy = '0';
+        b.disabled = false;
+        b.removeAttribute('aria-busy');
+      }
+    };
+    void entitlements()
+      .restore()
+      .then((restored) => {
+        const dict = t();
+        if (!restored) game.toast(dict.charIapUnavailable);
+        else if (restored.mage || restored.tech || restored.noAds) game.toast(dict.charRestoreDone);
+        else game.toast(dict.charRestoreEmpty);
+        rerender(game);
+      })
+      .catch(() => {
+        game.toast(t().charIapUnavailable);
+      })
+      .finally(finish);
   });
 }
 

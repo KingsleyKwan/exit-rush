@@ -36,6 +36,9 @@ export function renderCharacters(game: Game): HTMLElement {
       action = `<button type="button" class="primary dim char-soon" disabled>${icon('lock', 'sm')}<span>${dict.comingSoon}</span></button>`;
     } else if (owned) {
       action = `<button type="button" class="primary char-pick" data-pick="${id}">${icon('check', 'sm')}<span>${selected ? dict.charSelected : dict.charSelect}</span></button>`;
+    } else if (showStore && !ents.settled) {
+      // Cache says locked, StoreKit has not answered. No buy button yet.
+      action = `<button type="button" class="primary dim" disabled aria-busy="true">${icon('star', 'sm')}<span>${dict.charChecking}</span></button>`;
     } else if (showStore) {
       action = `<button type="button" class="primary char-buy" data-buy="${id}">${icon('star', 'sm')}<span>${dict.charBuy}</span></button>
         <button type="button" class="ghost char-try" data-try="${id}">${icon('play', 'xs')}<span>${dict.charTry}</span></button>`;
@@ -78,7 +81,7 @@ export function renderCharacters(game: Game): HTMLElement {
       </article>`;
   }).join('');
 
-  const bothLocked = showStore && !ents.canPlay('mage') && !ents.canPlay('tech');
+  const bothLocked = showStore && ents.settled && !ents.canPlay('mage') && !ents.canPlay('tech');
   const bundle = bothLocked
     ? `<button type="button" class="primary char-buy" data-buy-product="exitrush.pack.chars">${icon('star', 'sm')}<span>${dict.charBundle}</span></button>`
     : '';
@@ -118,10 +121,24 @@ export function renderCharacters(game: Game): HTMLElement {
   };
   const wireBuy = (b: HTMLElement, productId: string) => {
     b.addEventListener('click', async () => {
-      game.audio.ui();
-      const result = await entitlements().buy(productId);
-      toastFor(result);
-      if (result === 'ok') renderUINeedsRefresh(game);
+      if (b.dataset.busy === '1') return;
+      const btn = b as HTMLButtonElement;
+      b.dataset.busy = '1';
+      btn.disabled = true;
+      b.setAttribute('aria-busy', 'true');
+      try {
+        game.audio.ui();
+        const result = await entitlements().buy(productId);
+        toastFor(result);
+        if (result === 'ok') renderUINeedsRefresh(game);
+      } catch {
+        toastFor('error');
+      } finally {
+        if (!b.isConnected) return;
+        b.dataset.busy = '0';
+        btn.disabled = false;
+        b.removeAttribute('aria-busy');
+      }
     });
   };
   page.querySelectorAll<HTMLElement>('[data-buy]').forEach((b) => {
@@ -153,7 +170,7 @@ export function renderCharacters(game: Game): HTMLElement {
       });
       const bundleBtn = page.querySelector<HTMLElement>('[data-buy-product="exitrush.pack.chars"] span');
       if (bundleBtn) bundleBtn.textContent = label('exitrush.pack.chars', dict.charBundle);
-    });
+    }).catch(() => undefined);
   }
 
   return page;

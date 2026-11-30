@@ -4,11 +4,11 @@ import { DEFAULT_AUDIO } from './Audio';
 export interface SkillState {
   str: number; // 0–60 filled, then ultimate via flag
   spd: number;
-  /** Stamina branch (v0.6). Old saves used `wis` — migrated in normalizeSave. */
+  /** Stamina branch (v0.6). Old saves used `wis` — see migrateLegacySkillSlot. */
   sta: number;
   ultStr: boolean;
   ultSpd: boolean;
-  /** Stamina ultimate (v0.6). Old `ultWis` migrates here. */
+  /** Stamina ultimate (v0.6). Old `ultWis` migrates here. One flag, never two. */
   ultSta: boolean;
   points: number;
   /**
@@ -102,7 +102,10 @@ export interface SaveData {
    * v0.8: selected character. v0.8.1: each character has its own clears / SP (see `progress`).
    */
   character: CharacterIdSave;
-  /** Cache only — StoreKit / RevenueCat is the truth on iOS. */
+  /**
+   * Verified non-consumables. Kept for offline / Airplane Mode.
+   * A failed StoreKit read must not clear this.
+   */
   entitlementCache: { mage: boolean; tech: boolean; noAds: boolean; at: number };
   mage: MageProgress;
   tech: TechProgress;
@@ -136,10 +139,10 @@ export function skillPointDrip(_clearedCount: number): { into: number; step: num
   return null;
 }
 /**
- * Skills bought.
+ * Skills bought. One tree only — a book and branch power are never both counted.
  * Hero: each 10 power in a branch is one skill. An ultimate is one skill.
  * Partial power below the next 10 (old saves) does not count as an extra skill.
- * Mage: one point per id in `known`, once that list exists. Hero math is unchanged.
+ * Mage: one point per id in `known`, once that list exists. Branch power is ignored.
  */
 export function spentOf(s: SkillState): number {
   if (s.known && s.known.length > 0) return Math.min(10, s.known.length);
@@ -465,6 +468,17 @@ function migrateOnce(): void {
  * quota exceeded, storage blocked). Progress then lasts for the session only.
  */
 let memory: string | null = null;
+/**
+ * When localStorage cannot take the native blob, `loadSave` must use this
+ * copy. Otherwise an older localStorage value or a fresh default wins.
+ */
+let preferMemory = false;
+
+/** Plant a JSON blob for `loadSave` without writing localStorage. */
+export function seedMemorySave(json: string, prefer: boolean): void {
+  memory = json;
+  preferMemory = prefer;
+}
 
 export function defaultSkills(): SkillState {
   return {
@@ -476,6 +490,105 @@ export function defaultSkills(): SkillState {
     ultSta: false,
     points: 0,
   };
+}
+
+/**
+ * Raw skill blob. Web `localStorage` and iOS Preferences both store this shape
+ * inside `exit-rush-v1`. `loadSave` is the only reader, so both platforms share
+ * `migrateLegacySkillSlot`.
+ */
+interface LegacySkillBlob {
+  str?: unknown;
+  spd?: unknown;
+  sta?: unknown;
+  ultStr?: unknown;
+  ultSpd?: unknown;
+  ultSta?: unknown;
+  /** Pre-v0.6 wisdom fill. Never added to `sta`. */
+  wis?: unknown;
+  /** Pre-v0.6 wisdom ultimate. Folded into the single `ultSta` flag. */
+  ultWis?: unknown;
+  known?: unknown;
+}
+
+const BRANCH_CAP = 60;
+
+function nonNeg(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
+}
+
+function capBranch(v: unknown): number {
+  const n = nonNeg(v);
+  return Math.min(BRANCH_CAP, Math.floor(n ?? 0));
+}
+
+/**
+ * Wisdom → stamina without stacking.
+ * A present `sta` wins, including explicit 0 (a respec must not resurrect `wis`).
+ * `ultSta` and `ultWis` collapse to one boolean. True | true is still one ultimate.
+ */
+function adoptBranches(raw: LegacySkillBlob): SkillState {
+  const staGiven = nonNeg(raw.sta);
+  const wis = nonNeg(raw.wis) ?? 0;
+  return {
+    str: capBranch(raw.str),
+    spd: capBranch(raw.spd),
+    sta: Math.min(BRANCH_CAP, Math.floor(staGiven ?? wis)),
+    ultStr: raw.ultStr === true,
+    ultSpd: raw.ultSpd === true,
+    ultSta: raw.ultSta === true || raw.ultWis === true,
+    points: 0,
+  };
+}
+
+/**
+ * Legacy skill / spell migration. One tree's stats come out.
+ *
+ * - Hero: drop `known`. Spell ids must not spend constellation points or sit
+ *   on the same slot as str/spd/sta.
+ * - Mage, weather book present: zero str/spd/sta and ultimates. Alias ids
+ *   (`wind_1` and `w1`) collapse to one entry. Hero power is not kept beside
+ *   the book, so the two trees cannot both modify a run.
+ * - Mage, empty book but branch power: the retired fire / lightning book.
+ *   Refund it. Those numbers are not retargeted onto wind / ice / gravity.
+ *
+ * Idempotent: the result has no `wis` / `ultWis`, and a second pass does not
+ * raise any fill or add a second ultimate.
+ */
+export function migrateLegacySkillSlot(
+  raw: unknown,
+  tree: 'hero' | 'mage',
+): { state: SkillState; attackBook: boolean } {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as LegacySkillBlob;
+  const base = adoptBranches(o);
+  if (tree === 'hero') return { state: base, attackBook: false };
+
+  const hadList = Array.isArray(o.known);
+  const known = hadList
+    ? cleanKnown((o.known as unknown[]).filter((id): id is string => typeof id === 'string'))
+    : [];
+  const attackBook = known.length === 0 && heroSpent(base) > 0;
+  if (attackBook) return { state: { ...defaultSkills(), points: 0, known: [] }, attackBook: true };
+  if (!hadList) return { state: base, attackBook: false };
+  if (known.length === 0) return { state: { ...base, known: [] }, attackBook: false };
+  return {
+    state: {
+      str: 0,
+      spd: 0,
+      sta: 0,
+      ultStr: false,
+      ultSpd: false,
+      ultSta: false,
+      points: 0,
+      known,
+    },
+    attackBook: false,
+  };
+}
+
+/** One cast per line. Old ids map onto the best rank she still knows. */
+export function migrateLegacySpellBar(ids: readonly string[], known: readonly string[]): string[] {
+  return upgradeBar(ids, known);
 }
 
 export function defaultSave(): SaveData {
@@ -534,13 +647,12 @@ const vol = (v: unknown, d: number): number => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return d;
   return Math.min(1, Math.max(0, v));
 };
-const bool = (v: unknown): boolean => v === true;
 
 /** Merge a parsed (possibly old / partial / corrupted) save over defaults. */
 export function normalizeSave(parsed: Partial<SaveData> | null | undefined): SaveData {
   const d = defaultSave();
   if (!parsed || typeof parsed !== 'object' || parsed.version !== 1) return d;
-  const sk = (parsed.skills ?? {}) as Partial<SkillState> & { wis?: number; ultWis?: boolean };
+  const sk = (parsed.skills ?? {}) as LegacySkillBlob;
   const cleared = Array.isArray(parsed.cleared)
     ? [...new Set(parsed.cleared.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)))]
     : [];
@@ -553,34 +665,6 @@ export function normalizeSave(parsed: Partial<SaveData> | null | undefined): Sav
   for (const id of cleared) if (!clears[String(id)]) clears[String(id)] = 1;
   const q = parsed.quality;
   const aq = parsed.autoQuality;
-  // v0.6: Wisdom → Stamina. Prefer `sta` / `ultSta`; fall back to old `wis` / `ultWis`.
-  const sta = num(sk.sta, num(sk.wis, 0));
-  const ultSta = bool(sk.ultSta) || bool(sk.ultWis);
-  const cap = (v: number) => Math.min(60, Math.floor(v));
-  const toSkills = (o: Partial<SkillState> & { wis?: number; ultWis?: boolean }, withKnown = false): SkillState => {
-    const base: SkillState = {
-      str: cap(num(o.str, 0)),
-      spd: cap(num(o.spd, 0)),
-      sta: cap(num(o.sta, num(o.wis, 0))),
-      ultStr: bool(o.ultStr),
-      ultSpd: bool(o.ultSpd),
-      ultSta: bool(o.ultSta) || bool(o.ultWis),
-      points: 0,
-    };
-    if (!withKnown || !Array.isArray(o.known)) return base;
-    const known = cleanKnown(o.known.filter((id): id is string => typeof id === 'string'));
-    if (known.length === 0) return { ...base, known: [] };
-    return {
-      ...base,
-      str: 0,
-      spd: 0,
-      sta: 0,
-      known,
-      ultStr: false,
-      ultSta: false,
-      ultSpd: false,
-    };
-  };
   // v0.8.1: build per-character progress BEFORE reconciling SP.
   const rawCwEarly = (parsed as { clearedWith?: Record<string, unknown> }).clearedWith;
   const clearedWithEarly: Record<string, CharacterIdSave[]> = {};
@@ -642,8 +726,9 @@ export function normalizeSave(parsed: Partial<SaveData> | null | undefined): Sav
   let refunded = false;
   const loadouts: SkillState[] = [];
   for (let i = 0; i < LOADOUT_SLOTS; i++) {
-    const src = i === active ? { ...sk, sta, ultSta } : ((rawSlots[i] ?? {}) as Partial<SkillState>);
-    const [slot, r] = reconcileSlot(toSkills(src), heroEarned);
+    // Active slot follows top-level `skills` (the mirror). Other slots migrate on their own.
+    const src = i === active ? sk : (rawSlots[i] ?? {});
+    const [slot, r] = reconcileSlot(migrateLegacySkillSlot(src, 'hero').state, heroEarned);
     loadouts.push(slot);
     refunded ||= r;
   }
@@ -667,19 +752,12 @@ export function normalizeSave(parsed: Partial<SaveData> | null | undefined): Sav
   const slotRefunds: boolean[] = [];
   const mageLoadouts: SkillState[] = [];
   for (let i = 0; i < LOADOUT_SLOTS; i++) {
-    let slotIn = toSkills((mageRawSlots[i] ?? {}) as Partial<SkillState>, true);
-    // The old fire / lightning book does not map onto wind, ice, and gravity. Refund it once.
-    const attackBook = (!slotIn.known || slotIn.known.length === 0) && heroSpent(slotIn) > 0;
-    if (attackBook) {
-      slotIn = { ...defaultSkills(), points: 0, known: [] };
-      weatherRefund = true;
-      slotRefunds.push(true);
-    } else {
-      slotRefunds.push(false);
-    }
-    const [slot, r] = reconcileSlot(slotIn, mageEarned);
+    const migrated = migrateLegacySkillSlot(mageRawSlots[i] ?? {}, 'mage');
+    if (migrated.attackBook) weatherRefund = true;
+    slotRefunds.push(migrated.attackBook);
+    const [slot, r] = reconcileSlot(migrated.state, mageEarned);
     mageLoadouts.push(slot);
-    mageRefunded ||= r || attackBook;
+    mageRefunded ||= r || migrated.attackBook;
   }
   const rawBars = Array.isArray(rawMage.spellBars) ? rawMage.spellBars : [];
   const spellBars: string[][] = [];
@@ -688,7 +766,7 @@ export function normalizeSave(parsed: Partial<SaveData> | null | undefined): Sav
     const mapped = Array.isArray(rawBars[i])
       ? rawBars[i].filter((s): s is string => typeof s === 'string')
       : [];
-    let bar = upgradeBar(mapped, known);
+    let bar = migrateLegacySpellBar(mapped, known);
     // Fresh mage after refund: clear bars so defaults re-apply on next open.
     if (slotRefunds[i] || (mageRefunded && mageEarned === 0)) bar = [];
     spellBars.push(bar);
@@ -775,6 +853,7 @@ export function normalizeSave(parsed: Partial<SaveData> | null | undefined): Sav
 
 function readRaw(): string | null {
   migrateOnce();
+  if (preferMemory && memory != null) return memory;
   try {
     const raw = localStorage.getItem(KEY);
     if (raw != null) return raw;
@@ -797,15 +876,51 @@ export function loadSave(): SaveData {
 /**
  * Persist the save. Never throws: on failure the data is kept in memory for this
  * session and `false` is returned so the caller can warn the player once.
+ *
+ * On iOS cold start this stays closed until `saveBridge` finishes reading
+ * Preferences. A default blob must not land in localStorage or the native
+ * mirror before that read — that used to replace the on-device save.
  */
+let durableSaves = true;
 let mirrorSave: ((json: string) => void) | null = null;
+
+/** Block disk / native writes. In-memory `SaveData` objects are left as they are. */
+export function holdDurableSaves(): void {
+  durableSaves = false;
+}
+
+/** Re-open disk / native writes after hydration. */
+export function releaseDurableSaves(): void {
+  durableSaves = true;
+}
 
 /** Native shell registers a Preferences mirror. Web leaves this unset. */
 export function setSaveMirror(fn: ((json: string) => void) | null): void {
   mirrorSave = fn;
 }
 
+/**
+ * StoreKit flags only. Level stars, coins, clears, and loadouts stay put.
+ * Safe to call on every refresh / restore.
+ */
+export function patchEntitlementCache(
+  save: SaveData,
+  cache: { mage: boolean; tech: boolean; noAds: boolean },
+): void {
+  const mage = cache.mage === true;
+  const tech = cache.tech === true;
+  save.entitlementCache = {
+    mage,
+    tech,
+    noAds: cache.noAds === true || mage || tech,
+    at: Date.now(),
+  };
+}
+
 export function writeSave(data: SaveData): boolean {
+  // Dropped on purpose: hydration has not finished, so this must not become
+  // the blob that replaces Preferences.
+  if (!durableSaves) return true;
   // v0.7: the active loadout slot mirrors `skills`.
   if (Array.isArray(data.loadouts) && data.loadouts[data.activeLoadout]) data.loadouts[data.activeLoadout] = { ...data.skills };
   // v0.8.1: keep top-level cleared mirrors equal to the active character.
@@ -817,11 +932,14 @@ export function writeSave(data: SaveData): boolean {
     return false;
   }
   memory = json;
+  preferMemory = false;
   try {
     localStorage.setItem(KEY, json);
     mirrorSave?.(json);
     return true;
   } catch {
+    // Session copy wins when the disk write failed (quota / blocked storage).
+    preferMemory = true;
     return false;
   }
 }
