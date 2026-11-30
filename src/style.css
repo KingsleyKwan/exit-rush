@@ -1316,7 +1316,7 @@ button {
 .hud-actions {
   position: absolute;
   right: max(14px, env(safe-area-inset-right));
-  bottom: max(22px, calc(env(safe-area-inset-bottom) + 14px));
+  bottom: max(calc(env(safe-area-inset-bottom, 0px) + 14px), 38px);
   display: flex;
   align-items: flex-end;
   gap: 10px;
