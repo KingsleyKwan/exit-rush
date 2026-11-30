@@ -1579,6 +1579,105 @@ async function main(): Promise<void> {
         process.exit(1);
       }
       console.log('weather book save kept');
+
+      // Old and new trees must not add. Web localStorage and iOS Preferences
+      // both reach this through normalizeSave. A second pass must not grow stats.
+      const ids90 = Array.from({ length: 90 }, (_, i) => i + 1);
+      const legacyHero = normalizeSave({
+        version: 1,
+        cleared: ids90,
+        skills: { str: 10, wis: 40, ultWis: true, known: ['w1', 'wind_1'] },
+        loadouts: [
+          { str: 10, wis: 40, ultWis: true, known: ['w1'] },
+          { str: 10, sta: 20, wis: 60, ultSta: true, ultWis: true },
+          { str: 0, spd: 0, sta: 0, ultStr: false, ultSpd: false, ultSta: false },
+        ],
+        activeLoadout: 0,
+      } as unknown as Partial<SaveData>);
+      const heroMods = modifiersFromSkills(legacyHero.skills);
+      const againHero = normalizeSave(JSON.parse(JSON.stringify(legacyHero)) as Partial<SaveData>);
+      if (
+        legacyHero.skills.str !== 10 || legacyHero.skills.sta !== 40 || legacyHero.skills.ultSta !== true
+        || legacyHero.skills.known != null || spentOf(legacyHero.skills) !== 6 || legacyHero.skills.points !== 0
+      ) {
+        console.error('wis must become sta once and spell ids must leave the hero slot', legacyHero.skills);
+        process.exit(1);
+      }
+      if (legacyHero.loadouts[1].sta !== 20 || legacyHero.loadouts[1].ultSta !== true) {
+        console.error('sta and wis must not add', legacyHero.loadouts[1]);
+        process.exit(1);
+      }
+      if (
+        againHero.skills.sta !== 40 || againHero.loadouts[1].sta !== 20
+        || JSON.stringify(modifiersFromSkills(againHero.skills)) !== JSON.stringify(heroMods)
+      ) {
+        console.error('second load grew hero stats', againHero.skills, againHero.loadouts[1]);
+        process.exit(1);
+      }
+      const noResurrect = normalizeSave({
+        version: 1,
+        cleared: ids90,
+        skills: { sta: 0, wis: 60, str: 10 },
+        activeLoadout: 0,
+      } as unknown as Partial<SaveData>);
+      if (noResurrect.skills.sta !== 0 || noResurrect.skills.str !== 10 || noResurrect.skills.points !== 5 || noResurrect.respecNotice) {
+        console.error('explicit sta 0 must not absorb leftover wis', noResurrect.skills, noResurrect.respecNotice);
+        process.exit(1);
+      }
+      const oneUlt = normalizeSave({
+        version: 1,
+        cleared: ids90,
+        skills: { ultSta: false, ultWis: true, wis: 10 },
+        activeLoadout: 0,
+      } as unknown as Partial<SaveData>);
+      const oneUltAgain = normalizeSave(JSON.parse(JSON.stringify(oneUlt)) as Partial<SaveData>);
+      if (oneUlt.skills.sta !== 10 || oneUlt.skills.ultSta !== true || oneUlt.skills.points !== 4 || oneUltAgain.skills.sta !== 10 || oneUltAgain.skills.ultSta !== true) {
+        console.error('ultWis must fold into one ultSta, not a second stack', oneUlt.skills, oneUltAgain.skills);
+        process.exit(1);
+      }
+      const ids30 = Array.from({ length: 30 }, (_, i) => i + 1);
+      const bothTrees = normalizeSave({
+        version: 1,
+        cleared: ids90,
+        skills: { str: 10 },
+        activeLoadout: 0,
+        progress: {
+          hero: { cleared: ids90, clears: {}, highestCleared: 90, seenBosses: [] },
+          mage: { cleared: ids30, clears: {}, highestCleared: 30, seenBosses: [] },
+          tech: { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] },
+        },
+        mage: {
+          loadouts: [{
+            str: 60, spd: 60, sta: 60, wis: 60,
+            ultStr: true, ultSpd: true, ultSta: true, ultWis: true,
+            known: ['wind_1', 'w1', 'w2', 'fire_t1'],
+          }],
+          active: 0,
+          spellBars: [['wind_1', 'w1', 'w2', 'fire_t1']],
+        },
+      } as unknown as Partial<SaveData>);
+      const book = bothTrees.mage.loadouts[0];
+      const bookAgain = normalizeSave(JSON.parse(JSON.stringify(bothTrees)) as Partial<SaveData>).mage.loadouts[0];
+      const bare = modifiersFromSkills(defaultSkills());
+      if (
+        book.known?.join(',') !== 'w1,w2' || book.str !== 0 || book.spd !== 0 || book.sta !== 0
+        || book.ultStr || book.ultSpd || book.ultSta || spentOf(book) !== 2 || book.points !== 0
+        || bothTrees.mage.spellBars[0].join(',') !== 'w2'
+        || JSON.stringify(modifiersFromSkills(book)) !== JSON.stringify(bare)
+      ) {
+        console.error('mage book must not keep hero power or duplicate spell ids', book, bothTrees.mage.spellBars[0]);
+        process.exit(1);
+      }
+      if (bookAgain.known?.join(',') !== 'w1,w2' || bookAgain.str !== 0 || bookAgain.sta !== 0) {
+        console.error('second load grew the spell book', bookAgain);
+        process.exit(1);
+      }
+      const mageMods = modsFor(CHARACTERS.mage, book, bothTrees.mage.spellBars[0]);
+      if (mageMods.pushForce !== 1 || mageMods.characterId !== 'mage') {
+        console.error('spell mods picked up hero push', mageMods.pushForce);
+        process.exit(1);
+      }
+      console.log('legacy trees do not double-stack');
     }
   }
 

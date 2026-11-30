@@ -9,7 +9,12 @@ function nativeRuntime(): boolean {
   }
 }
 
-/** Preferences is the source of truth on iOS. Web resolves immediately. */
+/**
+ * Preferences is the source of truth on iOS. Web resolves immediately.
+ * The blob is still the `exit-rush-v1` JSON. Wisdom / old spell ids are
+ * migrated when `loadSave` runs `migrateLegacySkillSlot` — same function the
+ * Web build uses. This copy does not merge two blobs, so stats cannot add.
+ */
 export async function hydrateNativeSave(): Promise<void> {
   if (!nativeRuntime()) return;
   const { Preferences } = await import('@capacitor/preferences');
