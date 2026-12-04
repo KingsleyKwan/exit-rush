@@ -2699,32 +2699,95 @@ button.tier-size { border: 0; color: inherit; font: inherit; cursor: pointer; }
 .title-main .sp-drip { margin-top: 6px; }
 .sp-drip-end { color: #5a6a80; font-weight: 700; }
 
-/* ===== Clear wipe (P1) =====
-   Full-height black panels start off-screen L/R, slide in until they meet,
-   exit logo pops, logo pops off, panels slide back out.
-   CSS keyframes (not JS transitions) so WKWebView actually plays the motion.
-   Initial transform is in CSS so the first paint is already off-screen. */
+/* ===== Black Train Platform Screen Door Transition (黑色車廂幕門過場動畫) =====
+   Matte-black L/R train screen doors slide shut, seal with a metallic flash,
+   hold ~1s while the next UI/scene swaps underneath, then glide open to reveal it.
+   CSS keyframes ensure smooth motion in iOS WKWebView. */
 .clear-wipe {
   position: absolute;
   inset: 0;
-  z-index: 80;
+  z-index: 95;
   pointer-events: auto;
   overflow: hidden;
   touch-action: none;
-  --wipe-close-ms: 480ms;
-  --wipe-open-ms: 450ms;
-  --wipe-icon-in-ms: 280ms;
-  --wipe-icon-out-ms: 180ms;
+  --wipe-close-ms: 380ms;
+  --wipe-open-ms: 420ms;
+  --wipe-hold-ms: 1000ms;
+}
+.door-wipe-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(34px + var(--safe-t));
+  padding-top: var(--safe-t);
+  background: linear-gradient(180deg, #06080c 0%, #121722 100%);
+  border-bottom: 2px solid #262e3d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  z-index: 4;
+  opacity: 0;
+  transform: translate3d(0, -100%, 0);
+  transition: transform 240ms ease-out, opacity 220ms ease-out;
+}
+.clear-wipe.closing .door-wipe-header,
+.clear-wipe.covered .door-wipe-header,
+.clear-wipe.holding .door-wipe-header {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+.clear-wipe.opening .door-wipe-header {
+  opacity: 0;
+  transform: translate3d(0, -100%, 0);
+  transition: transform 280ms ease-in 100ms, opacity 240ms ease-in 100ms;
+}
+.door-header-line {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: rgba(220, 228, 242, 0.72);
+  text-transform: uppercase;
+}
+.door-led {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffb300;
+  box-shadow: 0 0 10px #ffb300;
+  animation: door-led-blink 360ms steps(2, start) infinite;
+}
+.clear-wipe.holding .door-led {
+  background: #ef5350;
+  box-shadow: 0 0 10px #ef5350;
+  animation: none;
+}
+.clear-wipe.v-win.holding .door-led {
+  background: #69f0ae;
+  box-shadow: 0 0 12px #69f0ae;
+}
+.clear-wipe.opening .door-led {
+  background: #69f0ae;
+  box-shadow: 0 0 12px #69f0ae;
+  animation: none;
+}
+@keyframes door-led-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
 }
 .clear-wipe-panel {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 50.5%;
-  background: #05070c;
+  width: 50.6%;
+  background:
+    linear-gradient(180deg, #131822 0%, #090c12 38%, #0c1018 72%, #07090e 100%);
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.85);
   will-change: transform;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+  overflow: hidden;
 }
 .clear-wipe-panel.left {
   left: 0;
@@ -2734,11 +2797,75 @@ button.tier-size { border: 0; color: inherit; font: inherit; cursor: pointer; }
   right: 0;
   transform: translate3d(100%, 0, 0);
 }
+/* Recessed tinted train-door window pane */
+.door-glass {
+  position: absolute;
+  top: calc(56px + var(--safe-t));
+  bottom: 24%;
+  border-radius: 10px;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.01) 38%, rgba(0, 0, 0, 0.45) 100%),
+    #06080d;
+  border: 2px solid rgba(120, 140, 170, 0.18);
+  box-shadow: inset 0 2px 18px rgba(0, 0, 0, 0.9);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 14px;
+}
+.clear-wipe-panel.left .door-glass {
+  left: 12%;
+  right: 22px;
+}
+.clear-wipe-panel.right .door-glass {
+  left: 22px;
+  right: 12%;
+}
+.door-warn-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: rgba(255, 213, 79, 0.48);
+  padding: 3px 8px;
+  border-top: 1px solid rgba(255, 213, 79, 0.22);
+  border-bottom: 1px solid rgba(255, 213, 79, 0.22);
+  white-space: nowrap;
+}
+/* Vertical rubber door-seal gasket along center meeting edge */
+.door-rubber {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  background: linear-gradient(90deg, #040507, #161b24, #040507);
+}
+.clear-wipe-panel.left .door-rubber {
+  right: 0;
+  border-left: 1px solid rgba(180, 198, 224, 0.18);
+}
+.clear-wipe-panel.right .door-rubber {
+  left: 0;
+  border-right: 1px solid rgba(180, 198, 224, 0.18);
+}
+/* Subtle HK platform screen door bottom hazard strip */
+.door-kick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(14px + var(--safe-b));
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 196, 0, 0.22) 0 12px,
+    rgba(10, 12, 16, 0.92) 12px 24px
+  );
+  border-top: 2px solid rgba(255, 196, 0, 0.25);
+}
 .clear-wipe.closing .clear-wipe-panel.left {
-  animation: wipe-close-left var(--wipe-close-ms) cubic-bezier(0.55, 0.05, 0.9, 0.45) both;
+  animation: wipe-close-left var(--wipe-close-ms) cubic-bezier(0.32, 0.04, 0.2, 1) both;
 }
 .clear-wipe.closing .clear-wipe-panel.right {
-  animation: wipe-close-right var(--wipe-close-ms) cubic-bezier(0.55, 0.05, 0.9, 0.45) both;
+  animation: wipe-close-right var(--wipe-close-ms) cubic-bezier(0.32, 0.04, 0.2, 1) both;
 }
 /* Pin closed after the meet so removing the close animation cannot flash them open. */
 .clear-wipe.covered .clear-wipe-panel.left {
@@ -2748,66 +2875,194 @@ button.tier-size { border: 0; color: inherit; font: inherit; cursor: pointer; }
   transform: translate3d(0, 0, 0);
 }
 .clear-wipe.opening .clear-wipe-panel.left {
-  animation: wipe-open-left var(--wipe-open-ms) cubic-bezier(0.15, 0.85, 0.35, 1) both;
+  animation: wipe-open-left var(--wipe-open-ms) cubic-bezier(0.22, 0.85, 0.32, 1) both;
 }
 .clear-wipe.opening .clear-wipe-panel.right {
-  animation: wipe-open-right var(--wipe-open-ms) cubic-bezier(0.15, 0.85, 0.35, 1) both;
+  animation: wipe-open-right var(--wipe-open-ms) cubic-bezier(0.22, 0.85, 0.32, 1) both;
 }
 @keyframes wipe-close-left {
-  from { transform: translate3d(-100%, 0, 0); }
-  to { transform: translate3d(0, 0, 0); }
+  0% { transform: translate3d(-100%, 0, 0); }
+  84% { transform: translate3d(-2%, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
 }
 @keyframes wipe-close-right {
-  from { transform: translate3d(100%, 0, 0); }
-  to { transform: translate3d(0, 0, 0); }
+  0% { transform: translate3d(100%, 0, 0); }
+  84% { transform: translate3d(2%, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
 }
 @keyframes wipe-open-left {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-100%, 0, 0); }
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-100%, 0, 0); }
 }
 @keyframes wipe-open-right {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(100%, 0, 0); }
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(100%, 0, 0); }
 }
-.clear-wipe-icon {
+.door-seam-flash {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  opacity: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.clear-wipe.impact .door-seam-flash {
+  animation: door-seam-pop 340ms ease-out forwards;
+}
+@keyframes door-seam-pop {
+  0% { opacity: 0.95; transform: scaleX(2.4); }
+  100% { opacity: 0; transform: scaleX(0.5); }
+}
+.door-wipe-center {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: min(22vmin, 112px);
-  height: auto;
-  transform: translate(-50%, -50%) scale(0.55);
+  transform: translate(-50%, -50%) scale(0.88);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 5;
   opacity: 0;
-  z-index: 2;
-  border-radius: 18%;
-  filter: drop-shadow(0 0 10px rgba(180, 255, 200, 0.35));
   pointer-events: none;
-  user-select: none;
-  -webkit-user-drag: none;
+  text-align: center;
+  padding: 0 20px;
+  max-width: 86vw;
+  transition: opacity 200ms ease-out, transform 240ms cubic-bezier(0.2, 1.35, 0.35, 1);
 }
-.clear-wipe.impact .clear-wipe-icon {
-  animation: wipe-icon-in var(--wipe-icon-in-ms) cubic-bezier(0.2, 1.55, 0.3, 1) both;
-  filter: drop-shadow(0 0 14px rgba(220, 255, 230, 0.55));
-}
-.clear-wipe.holding .clear-wipe-icon {
+.clear-wipe.holding .door-wipe-center {
   opacity: 1;
   transform: translate(-50%, -50%) scale(1);
 }
-.clear-wipe.icon-out .clear-wipe-icon {
-  animation: wipe-icon-out var(--wipe-icon-out-ms) ease-in both;
-}
-.clear-wipe.opening .clear-wipe-icon {
+.clear-wipe.opening .door-wipe-center {
   opacity: 0;
-  transform: translate(-50%, -50%) scale(0.7);
+  transform: translate(-50%, -50%) scale(0.82);
+  transition: opacity 150ms ease-in, transform 160ms ease-in;
 }
-@keyframes wipe-icon-in {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.55); }
-  70% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
-  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.clear-wipe-icon {
+  width: min(20vmin, 96px);
+  height: auto;
+  border-radius: 18%;
+  filter: drop-shadow(0 0 14px rgba(105, 240, 174, 0.5));
+  user-select: none;
+  -webkit-user-drag: none;
 }
-@keyframes wipe-icon-out {
-  from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  to { opacity: 0; transform: translate(-50%, -50%) scale(0.7); }
+.door-wipe-emblem {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.24em;
+  color: #f4f7fc;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  background: rgba(16, 22, 34, 0.88);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
 }
+.door-wipe-title {
+  font-size: 22px;
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.8);
+}
+.clear-wipe.v-win .door-wipe-title { color: #90ffc4; }
+.clear-wipe.v-lose .door-wipe-title { color: #ff8a80; }
+.door-wipe-sub {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(214, 224, 240, 0.78);
+}
+.door-wipe-loader {
+  width: 96px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  margin-top: 4px;
+}
+.door-wipe-loader i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #69f0ae, #40c4ff);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+.clear-wipe.v-lose .door-wipe-loader i {
+  background: linear-gradient(90deg, #ef5350, #ffb74d);
+}
+.clear-wipe.holding .door-wipe-loader i {
+  animation: door-load-fill var(--wipe-hold-ms) linear forwards;
+}
+@keyframes door-load-fill {
+  from { transform: scaleX(0.05); }
+  to { transform: scaleX(1); }
+}
+
+/* ===== In-run Skill / Action Callout Pill ===== */
+.skill-callout {
+  position: absolute;
+  left: 50%;
+  top: calc(154px + var(--safe-t));
+  transform: translate(-50%, 8px) scale(0.9);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(14, 19, 30, 0.88);
+  border: 1.5px solid var(--callout-acc, #ffd54f);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), 0 0 14px color-mix(in srgb, var(--callout-acc, #ffd54f) 38%, transparent);
+  pointer-events: none;
+  z-index: 42;
+  opacity: 0;
+  white-space: nowrap;
+  transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 1.4, 0.3, 1);
+}
+.skill-callout.on {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* ===== Live Star-to-SP Progress Bar ===== */
+.sp-meter-box {
+  width: min(300px, 84%);
+  margin: 4px auto 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sp-meter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #d6e2f5;
+}
+.sp-meter-head b { color: #ffd54f; }
+.sp-meter-track {
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.13);
+  overflow: hidden;
+}
+.sp-meter-track i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #ffca28, #ff8f00);
+  transition: width 320ms ease;
+}
+.end-panel .sp-meter-head { color: #374151; }
+.end-panel .sp-meter-head b { color: #b45309; }
+.end-panel .sp-meter-track { background: rgba(15, 23, 42, 0.12); }
 
 /* Clear time + stars on win */
 .end-stars {

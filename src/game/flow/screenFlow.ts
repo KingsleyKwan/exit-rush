@@ -29,12 +29,11 @@ import { resolveSpellBar, trialSpellState } from '../SpellTree';
 import { initEntitlements, entitlements } from '../entitlements';
 import { warmCharPortraits } from '../charPortraits';
 import { earnedFromProgress, progressOf, recordClear, recordClearMeta, spentOf, sumStarsOfProgress, syncTopLevelProgress, shouldFtueHold } from '../storage';
-import { clearElapsed, starsForClear, STARS_PER_SKILL_POINT } from '../stars';
+import { clearElapsed, earnedSpForStarSum, starsForClear } from '../stars';
 import { submitLocalClear, localRank } from '../leaderboard';
 import { submitOnlineClear } from '../../native/gameCenter';
 import type { IntroKind } from '../intros';
 import { setLang, getLang, t, fmt } from '../../i18n';
-import { stationReading } from '../stations';
 import { Sim } from '../sim/Sim';
 import type { Game } from '../Game';
 import { BACKDROP_SCREENS, BOSS_CUT_FULL, BOSS_CUT_SHORT } from './constants';
@@ -152,7 +151,7 @@ export function startLevel(g: Game, id: number): void {
   g.screen = 'arrival';
   const dict = t();
   g.audio.stationCall(
-    fmt(dict.trainCallJa, { station: stationReading(level.stationEn) }),
+    fmt(dict.trainCallJa, { station: level.stationZh }),
     fmt(dict.trainCallEn, { station: level.stationEn }),
   );
   g.hooks.onState();
@@ -434,12 +433,12 @@ export function onWin(g: Game): void {
     noteTechResult(g.save, id, true, timeLeft, timer, first, g.sim?.player.consumables);
   }
   const coins = techRun ? Math.max(0, coinBalance(g.save) - coinsBefore) : 0;
-  // Hero/mage: +1 SP each time best-star total crosses another multiple of 15.
+  // Hero/mage: +1 SP whenever best-star total crosses the next front-loaded SP threshold.
   let gained = 0;
   if (!techRun && meta.spDelta > 0) {
     const sumAfter = sumStarsOfProgress(progressOf(g.save));
     const sumBefore = Math.max(0, sumAfter - meta.spDelta);
-    gained = Math.floor(sumAfter / STARS_PER_SKILL_POINT) - Math.floor(sumBefore / STARS_PER_SKILL_POINT);
+    gained = earnedSpForStarSum(sumAfter) - earnedSpForStarSum(sumBefore);
   }
   const awarded = gained > 0;
   if (awarded) {

@@ -89,6 +89,15 @@ export const INTROS: Record<IntroKind, IntroCopy> = {
     tipEn: 'Noisy on the way out. Weave past the ring.',
     tipZh: '出去嗰條路好嘈，閃過個圈。',
   },
+  rusher: {
+    kind: 'rusher',
+    whatEn: 'Mr. Lai — "I LOVE going to work!"',
+    whatZh: '「我真係好鍾意返工！」黎生。',
+    blockEn: 'Sprints straight into the car the split-second the doors open, barging right through the doorway.',
+    blockZh: '車門一開就唔等落車直衝入車廂，迎面撞人！',
+    tipEn: 'Sidestep his door lane or shove him sideways',
+    tipZh: '閃開門正中，或者側推／吹走佢',
+  },
 };
 
-export const INTRO_ORDER: IntroKind[] = ['luggage', 'squat', 'stench', 'family', 'brat', 'couple', 'angry', 'loud'];
+export const INTRO_ORDER: IntroKind[] = ['rusher', 'luggage', 'squat', 'stench', 'family', 'brat', 'couple', 'angry', 'loud'];

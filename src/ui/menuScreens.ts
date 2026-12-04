@@ -13,9 +13,9 @@ import {
 import { CHARACTER_ORDER, CHARACTERS, type CharacterId } from '../game/charactersDef';
 import { charPortraitUrl } from '../game/charPortraits';
 import { coinBalance, gearStarterFace } from '../game/techKit';
-import { progressOf } from '../game/storage';
+import { progressOf, sumStarsOfProgress } from '../game/storage';
 import { renderRenameSheet } from './renameSheet';
-import { formatClearTime } from '../game/stars';
+import { formatClearTime, starSpMeter } from '../game/stars';
 import { entitlements } from '../game/entitlements';
 import { IS_STORE_BUILD } from '../game/platform';
 
@@ -86,6 +86,16 @@ export function renderMenu(game: Game): HTMLElement {
   const levels = playableLevels();
   const nxt = nextLevel(game);
   const clearedCount = levels.filter((l) => progressOf(game.save).cleared.includes(l.id)).length;
+  const spMeter = !gear
+    ? (() => {
+        const m = starSpMeter(sumStarsOfProgress(progressOf(game.save)));
+        const pct = Math.min(100, Math.round((m.into / Math.max(1, m.step)) * 100));
+        return `<div class="sp-meter-box" aria-live="polite">
+          <div class="sp-meter-head"><span>${icon('star', 'xs')} ${fmt(dict.spNextMeter, { into: m.into, step: m.step, left: m.remaining })}</span><b>${pct}%</b></div>
+          <div class="sp-meter-track"><i style="width:${pct}%"></i></div>
+        </div>`;
+      })()
+    : '';
   const panel = el(`
     <div class="title-screen" data-ui="1">
       <div class="top-bar">
@@ -114,8 +124,9 @@ export function renderMenu(game: Game): HTMLElement {
         <div class="menu-tiles">
           <button type="button" class="tile" data-act="levels">${icon('levels')}<span>${dict.levelsTitle}</span><em>${clearedCount}/${levels.length}</em></button>
           <button type="button" class="tile" data-act="skills">${icon(gearTileIcon)}<span>${progLabel}</span><em>${gear ? '' : icon('star', 'xs')}${progEm}</em></button>
-          <button type="button" class="tile" data-act="legend">${icon('legend')}<span>${dict.legendTitle}</span><em>9</em></button>
+          <button type="button" class="tile" data-act="legend">${icon('legend')}<span>${dict.legendTitle}</span><em>${PORTRAITS.length}</em></button>
         </div>
+        ${spMeter}
         ${spDrip ? `<p class="sp-drip" aria-live="polite">${icon('star', 'xs')}${spDrip}</p>` : ''}
         <div class="settings-row">
           <button type="button" class="setting" data-act="quality" aria-label="${dict.quality}: ${qualityLabel(game)}">${icon('quality', 'sm')}<span>${qualityLabel(game)}</span></button>
@@ -129,7 +140,7 @@ export function renderMenu(game: Game): HTMLElement {
       </div>
     </div>
   `);
-  panel.querySelector('#btn-play')?.addEventListener('click', () => game.startLevel(nxt.id));
+  panel.querySelector('#btn-play')?.addEventListener('click', () => game.transitionToLevel(nxt.id));
   panel.querySelector('#btn-rename')?.addEventListener('click', () => {
     game.audio.ui();
     const host = panel.closest('[data-ui]') ?? panel;
@@ -141,11 +152,11 @@ export function renderMenu(game: Game): HTMLElement {
       game.audio.ui();
       const cid = b.dataset.char as CharacterId;
       if (!cid || !entitlements().canPlay(cid)) {
-        game.openCharacters();
+        game.transitionOpenScreen('characters');
         return;
       }
       if (game.save.character === cid) {
-        game.openCharacters();
+        game.transitionOpenScreen('characters');
         return;
       }
       game.selectCharacter(cid);
@@ -197,7 +208,7 @@ export function renderLevels(game: Game): HTMLElement {
         ${lv.boss?.length && !finale ? `<span class="lv-boss">${icon('crown', 'xs')}${getLang() === 'en' ? BOSSES[lv.boss[0]].en : BOSSES[lv.boss[0]].zh}</span>` : ''}
       </button>
     `);
-    btn.addEventListener('click', () => { if (!(btn as HTMLButtonElement).disabled) game.startLevel(lv.id); });
+    btn.addEventListener('click', () => { if (!(btn as HTMLButtonElement).disabled) game.transitionToLevel(lv.id); });
     list.appendChild(btn);
   }
   const body = page.querySelector('.lv-body') as HTMLElement;

@@ -59,8 +59,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     kind: 'passive',
     nameEn: 'Bulk Up',
     nameZh: '渾身是力',
-    tipEn: 'Strength ×1.1',
-    tipZh: '力量 ×1.1',
+    tipEn: 'Strength ×1.18 — shoves launch harder',
+    tipZh: '力量 ×1.18 — 推人更有感',
   },
   {
     id: 'str_t2a',
@@ -70,8 +70,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     kind: 'passive',
     nameEn: 'Shoulder Drive',
     nameZh: '迎面頂推',
-    tipEn: 'Extra push power in front of you',
-    tipZh: '面前推人更有力',
+    tipEn: '+50% forward push power in front of you',
+    tipZh: '正面硬撼推力 +50%',
   },
   {
     id: 'str_t2b',
@@ -81,8 +81,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     kind: 'active',
     nameEn: 'Charged Shove',
     nameZh: '蓄力一推',
-    tipEn: 'Hold ~1s then release — shove hits harder',
-    tipZh: '蓄力約1秒再放手，推得更勁',
+    tipEn: 'Hold shove until gold flash — ×1.75 golden shockwave',
+    tipZh: '按住儲到金光再放手 — ×1.75 金色推波',
   },
   {
     id: 'str_t3a',
@@ -93,8 +93,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     counters: ['couple'],
     nameEn: 'Split',
     nameZh: '拆散情侶',
-    tipEn: 'Couple: a shove breaks their hand-hold for 4s',
-    tipZh: '情侶：推一下就拆開佢哋拖手（4秒）',
+    tipEn: 'Couple: a shove breaks their hand-hold for 4.5s',
+    tipZh: '情侶：推一下就拆開佢哋拖手（4.5秒）',
   },
   {
     id: 'str_t3b',
@@ -106,7 +106,7 @@ export const SKILL_NODES: SkillNodeDef[] = [
     nameEn: 'Ground Pound',
     nameZh: '震地',
     tipEn: 'Full-charge shove → shockwave; shifts Luggage too',
-    tipZh: '蓄滿推人出震波，連行李喼都推開',
+    tipZh: '蓄滿推人出震波，連行李喼都震開',
   },
   {
     id: 'str_t3c',
@@ -114,11 +114,11 @@ export const SKILL_NODES: SkillNodeDef[] = [
     tier: 3,
     at: 60,
     kind: 'passive',
-    counters: ['angry'],
+    counters: ['angry', 'rusher'],
     nameEn: 'Stand Firm',
     nameZh: '頂硬上',
-    tipEn: 'Angry man: his shove barely moves you, no stagger',
-    tipZh: '暴躁男：佢推你都推唔郁，唔會踉蹌',
+    tipEn: 'Angry & Mr. Lai: shoves barely move you, no stagger',
+    tipZh: '暴躁男／黎生：點撞都推你唔郁，唔會踉蹌',
   },
   // ---- SPD
   {
@@ -129,8 +129,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     kind: 'passive',
     nameEn: 'Light Feet',
     nameZh: '腳下生風',
-    tipEn: 'Speed ×1.1',
-    tipZh: '速度 ×1.1',
+    tipEn: 'Speed ×1.16 — noticeably snappier stride',
+    tipZh: '速度 ×1.16 — 行路明顯快一截',
   },
   {
     id: 'spd_t2a',
@@ -140,8 +140,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     kind: 'passive',
     nameEn: 'Open Lane',
     nameZh: '暢通加速',
-    tipEn: 'Run faster when unobstructed',
-    tipZh: '前面冇人時跑得更快',
+    tipEn: '+24% speed burst when unobstructed',
+    tipZh: '前面冇人時加速 +24%',
   },
   {
     id: 'spd_t2b',
@@ -151,8 +151,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     kind: 'passive',
     nameEn: 'Squeeze Through',
     nameZh: '擠縫不減速',
-    tipEn: 'Less speed loss when blocked',
-    tipZh: '被人擋住時少減速',
+    tipEn: 'Nearly half the speed loss when squeezed',
+    tipZh: '被人逼住時減速大幅減少',
   },
   {
     id: 'spd_t3a',
@@ -175,8 +175,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     counters: ['squat', 'family'],
     nameEn: 'Leap',
     nameZh: '飛身',
-    tipEn: 'Button: leap past Squatters + Family kids (6s cd)',
-    tipZh: '按鍵：飛身跨過踎低客同細路（冷卻6秒）',
+    tipEn: 'Button: leap past Squatters + Family kids (5.5s cd)',
+    tipZh: '按鍵：飛身跨過踎低客同細路（冷卻5.5秒）',
   },
   {
     id: 'spd_t3c',
@@ -199,8 +199,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     kind: 'passive',
     nameEn: 'Winded Less',
     nameZh: '氣長',
-    tipEn: 'Stamina ×1.1',
-    tipZh: '體力 ×1.1',
+    tipEn: 'Stamina ×1.18 — push longer without tiring',
+    tipZh: '體力 ×1.18 — 推多幾下都唔易喘',
   },
   {
     id: 'sta_t2a',
@@ -210,8 +210,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     kind: 'passive',
     nameEn: 'Second Breath',
     nameZh: '回氣加快',
-    tipEn: 'Stamina regen up',
-    tipZh: '體力回復加快',
+    tipEn: 'Stamina regen +9/s',
+    tipZh: '體力回復大大加快（+9/秒）',
   },
   {
     id: 'sta_t2b',
@@ -221,8 +221,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     kind: 'passive',
     nameEn: 'Reserve Tank',
     nameZh: '備用體力',
-    tipEn: 'Start with extra non-regen stamina buffer',
-    tipZh: '開局多一段唔回氣嘅體力緩衝',
+    tipEn: 'Start with +40 extra stamina buffer',
+    tipZh: '開局多 40 點備用體力緩衝',
   },
   {
     id: 'sta_t3a',
@@ -245,8 +245,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     counters: ['brat'],
     nameEn: 'Second Wind',
     nameZh: '回魂',
-    tipEn: 'Button: +45 stamina and knock Brats away (dazed 3s)',
-    tipZh: '按鍵：即回45體力，彈開百厭仔（暈3秒）',
+    tipEn: 'Button: +50 stamina and knock Brats away (dazed 3.5s)',
+    tipZh: '按鍵：即回50體力，彈開百厭仔（暈3.5秒）',
   },
   {
     id: 'sta_t3c',
@@ -353,9 +353,9 @@ export function modifiersFromSkills(s: SkillState): SkillModifiers {
   const spdT = Math.min(1, s.spd / BRANCH_FILL);
   const staT = Math.min(1, s.sta / BRANCH_FILL);
 
-  const t1Str = hasNode(s, 'str_t1') ? 1.1 : 1;
-  const t1Spd = hasNode(s, 'spd_t1') ? 1.1 : 1;
-  const t1Sta = hasNode(s, 'sta_t1') ? 1.1 : 1;
+  const t1Str = hasNode(s, 'str_t1') ? 1.18 : 1;
+  const t1Spd = hasNode(s, 'spd_t1') ? 1.16 : 1;
+  const t1Sta = hasNode(s, 'sta_t1') ? 1.18 : 1;
 
   return {
     pushForce: (1 + strT * K.pushForce) * t1Str,

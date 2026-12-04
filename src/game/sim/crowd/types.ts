@@ -90,6 +90,10 @@ export interface Agent {
   /** Next standing spot a walking squatter heads for. */
   strollX: number;
   strollZ: number;
+  /** 黎生 (Mr. Lai): sim time until initial door-rush charge ends (<0 = waiting at door). */
+  rusherChargeUntil: number;
+  /** Cooldown between rusher head-on player bumps. */
+  rusherHitCd: number;
 }
 
 /** v0.7: a boss is worn down, not defeated — see TUNING.boss. */
@@ -122,6 +126,8 @@ export interface CrowdCtx {
   openBays: readonly number[];
   /** Mid-car Z (compat / ambient). */
   doorZ: number;
+  /** 0 closed … 1 open (lets 黎生 sprint in the moment doors crack open). */
+  doorOpen?: number;
   pressure: number;
   boardingActive: boolean;
   /** 0–1: how strongly boarders are currently compressing the crowd. */

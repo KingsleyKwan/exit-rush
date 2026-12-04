@@ -1,5 +1,6 @@
 import type { Lang } from '../i18n';
 import { DEFAULT_AUDIO } from './Audio';
+import { earnedSpForStarSum } from './stars';
 
 export interface SkillState {
   str: number; // 0–60 filled, then ultimate via flag
@@ -250,8 +251,8 @@ function upgradeBar(ids: readonly string[], known: readonly string[]): string[] 
  * so normalizeSave must use bestStars instead.
  */
 export function earnedFrom(cleared: readonly number[]): number {
-  // Legacy: each cleared id counts as 1★, then floor(/15) like live SP.
-  return Math.floor(new Set(cleared).size / 15);
+  // Legacy: each cleared id counts as 1★, using the same front-loaded SP curve.
+  return earnedSpForStarSum(new Set(cleared).size);
 }
 
 /** Total clamped best stars for a character (cleared + orphan keys). */
@@ -272,9 +273,9 @@ export function sumStarsOfProgress(p: Pick<CharRunProgress, 'bestStars' | 'clear
   return sum;
 }
 
-/** Hero/mage earned SP: floor(best-star sum / 15). */
+/** Hero/mage earned SP from front-loaded best-star thresholds. */
 export function earnedFromProgress(p: Pick<CharRunProgress, 'bestStars' | 'cleared'>): number {
-  return Math.floor(sumStarsOfProgress(p) / 15);
+  return earnedSpForStarSum(sumStarsOfProgress(p));
 }
 /** Re-derive `points` from earned − spent; refund everything if over-spent. Returns [state, wasRefunded]. */
 export function reconcileSlot(s: SkillState, earned: number): [SkillState, boolean] {

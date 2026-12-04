@@ -40,13 +40,12 @@ import { earnedFromProgress, progressOf, recordClear, recordClearMeta, spentOf, 
 import { clearElapsed, starsForClear, STARS_PER_SKILL_POINT } from './stars';
 import { submitLocalClear, localRank } from './leaderboard';
 import { submitOnlineClear } from '../native/gameCenter';
-import { playClearWipe } from '../ui/clearWipe';
+import { playClearWipe, playDoorTransition } from '../ui/clearWipe';
 import type { IntroKind } from './intros';
 import type { PassengerKind } from './PassengerTypes';
 import { loadSave, writeSave, type QualityLevel, type QualitySetting, type SaveData, type SkillState } from './storage';
 import { FpsProbe, PROBE_MIN_FPS, pixelRatioFor, resolveQuality } from './quality';
 import { setLang, getLang, t, fmt } from '../i18n';
-import { stationReading } from './stations';
 import { Sim } from './sim/Sim';
 import { TUNING } from './sim/tuning';
 import type { SimEvent, UltKind } from './sim/events';
@@ -114,8 +113,10 @@ export class Game {
   /** v0.8 resolved mods for the current run. */
   runMods: PlayerMods;
   lastClear: ClearResult | null = null;
-  /** True while the clear wipe overlay is playing (freeze win path). */
+  /** True while the clear/lose door transition overlay is playing (freeze result path). */
   clearWiping = false;
+  /** Brief HUD callout pill when a skill/spell/gadget/黎生 event fires. */
+  skillCallout: { text: string; color: string; until: number } | null = null;
   /** Rate-limit crowd density toasts. */
   crowdToastAt = -10;
   crowdTeachShown = false;
@@ -572,6 +573,76 @@ export class Game {
     return screens.togglePause(this);
   }
 
+  /** Show a brief coloured skill/action callout pill on the HUD. */
+  showSkillCallout(text: string, color = '#ffd54f', dur = 1.25): void {
+    this.skillCallout = { text, color, until: this.clock + dur };
+  }
+
+  /**
+   * Close matte-black train screen doors → start level behind closed doors →
+   * hold ~1s (or loading) → open doors to reveal the train / intro UI.
+   */
+  transitionToLevel(id: number): void {
+    const lv = getLevel(id);
+    if (!lv || !lv.playable) return;
+    if (!this.trial && !isLevelUnlocked(this.save, id)) {
+      this.hooks.onToast?.(id === 100 ? t().finaleLocked : t().levelLocked);
+      return;
+    }
+    this.audio.unlock();
+    const en = getLang() === 'en';
+    const title = `${lv.id} · ${en ? lv.stationEn : lv.stationZh}`;
+    const subtitle = en ? lv.flavourEn : lv.flavourZh;
+    void playDoorTransition({
+      parent: document.getElementById('app'),
+      holdMs: 950,
+      title,
+      subtitle,
+      variant: 'default',
+      onCloseSound: () => this.audio.doorSlideClose(),
+      onOpenSound: () => this.audio.doorSlideOpen(),
+      onCovered: () => {
+        this.startLevel(id);
+      },
+    });
+  }
+
+  /** Close black train screen doors → return to menu behind closed doors → open doors. */
+  transitionGoMenu(): void {
+    this.audio.unlock();
+    void playDoorTransition({
+      parent: document.getElementById('app'),
+      holdMs: 800,
+      title: t().title,
+      subtitle: t().titleCantonese,
+      variant: 'default',
+      onCloseSound: () => this.audio.doorSlideClose(),
+      onOpenSound: () => this.audio.doorSlideOpen(),
+      onCovered: () => {
+        this.goMenu();
+      },
+    });
+  }
+
+  /** Snappy black train screen door wipe between major menu screens. */
+  transitionOpenScreen(screen: 'levels' | 'legend' | 'menu' | 'characters'): void {
+    this.audio.unlock();
+    const dict = t();
+    const title = screen === 'levels' ? dict.levelsTitle : screen === 'legend' ? dict.legendTitle : screen === 'characters' ? dict.charTitle : dict.title;
+    void playDoorTransition({
+      parent: document.getElementById('app'),
+      holdMs: 420,
+      title,
+      variant: 'fast',
+      onCloseSound: () => this.audio.doorSlideClose(),
+      onOpenSound: () => this.audio.doorSlideOpen(),
+      onCovered: () => {
+        if (screen === 'characters') this.openCharacters();
+        else this.openScreen(screen);
+      },
+    });
+  }
+
   /** Menu sub-screens (level select, passenger legend). Only from outside a run. */
   openScreen(screen: 'levels' | 'legend' | 'menu' | 'characters'): void {
     return screens.openScreen(this, screen);
@@ -889,17 +960,22 @@ export class Game {
 
     if (sim.result && this.screen === 'playing') {
       if (sim.result === 'win') {
-        // Clear wipe replaces the old 0.55s door celebration. Keep doors open; no leaf slam.
+        // Black train screen doors close → swap to Win UI behind closed doors → 1s hold → doors open revealing Win UI.
         if (!this.clearWiping) {
           this.clearWiping = true;
           this.resultDelay = 99;
           this.train.setDoorsOpen(true);
           this.train.setWarning(0);
           void playClearWipe({
-            // Mount on #app so the win-screen rerender of #ui-root cannot unmount the wipe.
             parent: document.getElementById('app'),
+            holdMs: 1000,
+            title: t().win,
+            subtitle: this.level ? `${this.level.id} · ${getLang() === 'en' ? this.level.stationEn : this.level.stationZh}` : undefined,
+            showExitIcon: true,
+            variant: 'win',
+            onCloseSound: () => this.audio.doorSlideClose(),
+            onOpenSound: () => this.audio.doorSlideOpen(),
             onCovered: () => {
-              // Swap to the result UI while the panels are closed, then reveal it as they open.
               if (this.sim?.result === 'win' && this.screen === 'playing') this.onWin();
             },
           }).then(() => {
@@ -909,13 +985,28 @@ export class Game {
           });
         }
       } else {
-        if (this.resultDelay < 0) {
-          this.resultDelay = 0.35;
+        if (!this.clearWiping) {
+          this.clearWiping = true;
+          this.resultDelay = 99;
           this.audio.doorClose();
           this.train.addTrauma(0.5);
+          void playDoorTransition({
+            parent: document.getElementById('app'),
+            holdMs: 1000,
+            title: t().lose,
+            subtitle: this.level ? `${this.level.id} · ${getLang() === 'en' ? this.level.stationEn : this.level.stationZh}` : undefined,
+            variant: 'lose',
+            onCloseSound: () => this.audio.doorSlideClose(),
+            onOpenSound: () => this.audio.doorSlideOpen(),
+            onCovered: () => {
+              if (this.sim?.result === 'lose' && this.screen === 'playing') this.onLose();
+            },
+          }).then(() => {
+            this.clearWiping = false;
+            this.resultDelay = 0;
+            if (this.sim?.result === 'lose' && this.screen === 'playing') this.onLose();
+          });
         }
-        this.resultDelay -= dt;
-        if (this.resultDelay <= 0) this.onLose();
       }
     }
 
@@ -963,24 +1054,38 @@ export class Game {
       this.doorBannerT = Math.max(0, this.doorBannerT - dt);
     }
 
-    // SPD afterimages.
-    if (p.isDashing(now)) {
+    // SPD / Leap afterimages.
+    if (p.isDashing(now) || p.isLeaping(now)) {
       this.ghostT -= dt;
       if (this.ghostT <= 0) {
-        this.ghostT = 0.035;
+        this.ghostT = 0.04;
         this.effects.ghost(b.x, b.z, Math.atan2(p.faceX, p.faceZ));
       }
-      this.train.setFovExtra(6);
+      this.train.setFovExtra(p.isDashing(now) ? 6 : 3.5);
     } else {
       this.train.setFovExtra(0);
     }
-    // STR charge dust trail.
+    // Distinct per-character movement trail particles so all 3 characters read uniquely in motion!
+    const sp = Math.hypot(b.vx, b.vz);
+    const who = this.trial?.character ?? this.save.character;
     if (p.isCharging(now) && Math.random() < dt * 25) {
       this.effects.puff(b.x, 0.1, b.z, 1, 0xff8a80, 0.8, 0.9, 0.4, 0.4);
+    } else if (p.isRushing(now) && Math.random() < dt * 18) {
+      // Hero Momentum Rush: golden-orange power sparks!
+      this.effects.puff(b.x, 0.35, b.z, 1, 0xffb74d, 1.1, 0.85, 0.35, 0.5);
+    } else if (who === 'mage' && sp > 0.85 && Math.random() < dt * 11) {
+      // Katie: violet/teal weather motes trailing her fast stride
+      this.effects.puff(b.x, 0.45, b.z, 1, 0xb388ff, 0.65, 0.7, 0.38, 0.45);
+    } else if (who === 'tech' && sp > 0.9 && Math.random() < dt * 9) {
+      // Gear L: crisp cyber-emerald micro sparks
+      this.effects.puff(b.x, 0.25, b.z, 1, 0x39ff8a, 0.55, 0.6, 0.3, 0.3);
+    } else if (who === 'hero' && p.mods.moveSpeed >= 1.15 && sp > 1.3 && Math.random() < dt * 10) {
+      // Hero Light Feet / Open Lane speed trail
+      this.effects.puff(b.x, 0.12, b.z, 1, 0x80deea, 0.7, 0.65, 0.32, 0.25);
     }
     // WIS path highlight.
     this.effects.setPath([], this.clock);
-    // Stench clouds (Low quality stand-in for the wavy lines + flies) and angry steam.
+    // Stench clouds, angry steam, and 黎生 (rusher) sprint dust!
     this.stinkT -= dt;
     if (this.stinkT <= 0) {
       this.stinkT = 0.18;
@@ -991,6 +1096,8 @@ export class Game {
         } else if (a.kind === 'angry' && a.windup >= 0) {
           const side = Math.random() < 0.5 ? -1 : 1;
           this.effects.puff(a.body.x + side * 0.2, 1.35, a.body.z, 2, 0xf4f4f4, 0.5, 1.1, 0.55, 1.6, 0.4);
+        } else if (a.kind === 'rusher' && a.mode === 'boarder' && a.rusherChargeUntil > now) {
+          this.effects.puff(a.body.x - 0.18, 0.16, a.body.z, 2, 0xffcdd2, 0.9, 0.75, 0.32, 0.35);
         }
       }
     }

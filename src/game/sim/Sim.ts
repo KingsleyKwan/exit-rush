@@ -284,13 +284,13 @@ export class Sim {
   /** SPD 50 飛身 Leap. */
   tryLeap(): boolean {
     if (this.result) return false;
-    return this.player.tryLeap(this.time);
+    return this.player.tryLeap(this.time, this.emit);
   }
 
   /** STA 50 回魂 Second Wind (also shakes off nearby brats). */
   trySecondWind(): boolean {
     if (this.result) return false;
-    return this.player.trySecondWind(this.crowd);
+    return this.player.trySecondWind(this.crowd, this.emit);
   }
 
   tryUltimate(kind: UltKind): boolean {
@@ -411,6 +411,7 @@ export class Sim {
       doorWallX: wall,
       openBays: this.openBays,
       doorZ: DOOR_Z,
+      doorOpen: this.ambient ? 0 : this.doorOpen,
       pressure: this.level.pressure,
       boardingActive,
       pressureField,

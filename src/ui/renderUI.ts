@@ -50,11 +50,11 @@ function wireCommon(scope: ParentNode, game: Game): void {
     game.openSkills(); // pauses a running level first; never abandons it
     rerender(game);
   });
-  on('levels', () => game.openScreen('levels'));
-  on('legend', () => game.openScreen('legend'));
-  on('characters', () => game.openCharacters());
-  on('menu-back', () => game.openScreen('menu'));
-  on('home', () => game.goMenu());
+  on('levels', () => game.transitionOpenScreen('levels'));
+  on('legend', () => game.transitionOpenScreen('legend'));
+  on('characters', () => game.transitionOpenScreen('characters'));
+  on('menu-back', () => game.transitionOpenScreen('menu'));
+  on('home', () => game.transitionGoMenu());
   on('quality', () => {
     const i = QUALITY_CYCLE.indexOf(game.save.quality);
     game.setQuality(QUALITY_CYCLE[(i + 1) % QUALITY_CYCLE.length]);
@@ -173,8 +173,8 @@ function renderIntroCard(game: Game): HTMLElement {
   const block = en ? copy.blockEn : copy.blockZh;
   const tip = en ? copy.tipEn : copy.tipZh;
   const otherName = en
-    ? ({ luggage: '拉行李喼', stench: '惡臭人', family: '一家大細', brat: '百厭仔', couple: '情侶', angry: '暴躁男', squat: '踎低客', loud: '大聲公' } as Record<string, string>)[kind]
-    : ({ luggage: 'Luggage', stench: 'Stench', family: 'Family', brat: 'Brat', couple: 'Couple', angry: 'Angry man', squat: 'Squatter', loud: 'Loudmouth' } as Record<string, string>)[kind];
+    ? ({ rusher: '黎生（趕返工）', luggage: '拉行李喼', stench: '惡臭人', family: '一家大細', brat: '百厭仔', couple: '情侶', angry: '暴躁男', squat: '踎低客', loud: '大聲公' } as Record<string, string>)[kind]
+    : ({ rusher: 'Mr. Lai (Rusher)', luggage: 'Luggage', stench: 'Stench', family: 'Family', brat: 'Brat', couple: 'Couple', angry: 'Angry man', squat: 'Squatter', loud: 'Loudmouth' } as Record<string, string>)[kind];
 
   const inLevel = !!game.level;
   const panel = el(`

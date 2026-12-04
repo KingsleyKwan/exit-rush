@@ -7,7 +7,8 @@ export type PassengerKind =
   | 'angry'
   | 'luggage'
   | 'squat'
-  | 'loud';
+  | 'loud'
+  | 'rusher';
 
 export interface PassengerDef {
   kind: PassengerKind;
@@ -40,6 +41,8 @@ export interface PassengerDef {
   scale?: number;
   /** 大聲公: loud phone call — stamina-draining noise zone (TUNING.types.loud). */
   noise?: boolean;
+  /** 黎生: sprints straight into the car the instant the doors crack open. */
+  rusher?: boolean;
 }
 
 export const PASSENGER_DEFS: Record<PassengerKind, PassengerDef> = {
@@ -155,5 +158,18 @@ export const PASSENGER_DEFS: Record<PassengerKind, PassengerDef> = {
     driveMul: 0.95,
     speedMul: 0.8,
     noise: true,
+  },
+  rusher: {
+    kind: 'rusher',
+    color: 0x1565c0,
+    mass: 1.42,
+    radius: 0.24,
+    damping: 3.4,
+    restitution: 0.12,
+    anchorMul: 1.15,
+    driveMul: 2.15,
+    speedMul: 1.65,
+    widthMul: 1.04,
+    rusher: true,
   },
 };

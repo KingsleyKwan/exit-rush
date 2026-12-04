@@ -110,6 +110,50 @@ export function shoutBubbleTexture(): THREE.CanvasTexture {
   return bubble;
 }
 
+let laiBubble: THREE.CanvasTexture | null = null;
+
+/** 黎生 speech bubble 「我要返工！」 (crisp white pill, HCR crimson-navy border, energetic HK comic vibe). */
+export function laiBubbleTexture(): THREE.CanvasTexture {
+  if (laiBubble) return laiBubble;
+  const W = 384;
+  const H = 168;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const r = 34;
+    const x0 = 10;
+    const y0 = 8;
+    const x1 = W - 10;
+    const y1 = H - 44;
+    ctx.beginPath();
+    ctx.moveTo(x0 + r, y0);
+    ctx.arcTo(x1, y0, x1, y1, r);
+    ctx.arcTo(x1, y1, x0, y1, r);
+    ctx.lineTo(140, y1);
+    ctx.lineTo(106, H - 8);
+    ctx.lineTo(114, y1);
+    ctx.arcTo(x0, y1, x0, y0, r);
+    ctx.arcTo(x0, y0, x1, y0, r);
+    ctx.closePath();
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#d32f2f';
+    ctx.stroke();
+    ctx.fillStyle = '#152542';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = "900 62px system-ui,'PingFang HK','Noto Sans HK','Noto Sans CJK HK','Noto Sans CJK TC',sans-serif";
+    ctx.fillText('我要返工！', W / 2 + 4, (y0 + y1) / 2 + 3);
+  }
+  laiBubble = new THREE.CanvasTexture(canvas);
+  laiBubble.colorSpace = THREE.SRGBColorSpace;
+  laiBubble.anisotropy = 2;
+  return laiBubble;
+}
+
 const bossTags = new Map<string, THREE.CanvasTexture>();
 
 /** v0.7 boss name tag: gold-rimmed pill, 粵 name large + EN small (both always shown). */

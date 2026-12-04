@@ -2,7 +2,7 @@ import type { PassengerKind } from './PassengerTypes';
 import type { CharacterId } from './charactersDef';
 
 /** v0.7 boss passengers: one oversized "king" per special type (L20–L90, all eight at L100). */
-export type BossKind = Exclude<PassengerKind, 'normal'>;
+export type BossKind = Exclude<PassengerKind, 'normal' | 'rusher'>;
 
 export interface BossDef {
   kind: BossKind;

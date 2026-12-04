@@ -768,43 +768,41 @@ function counterTests(): CounterResult[] {
     push('Save key migration', okA && okB && okC, `moved [${movedA.join(', ')}]; new key wins=${okB}; no-op=${okC}`);
   }
   {
-    // Clear UX: SP = floor(best-star sum / 15); migrated clears default to 1★ each.
+    // Front-loaded SP: 3★→1, 6★→2, 10★→3, 15★→4, 22★→5, 30★→6, +12/SP thereafter (100★→11, 150★→16).
     const ids = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
-    const rate = earnedFrom(ids(4)) === 0 && earnedFrom(ids(14)) === 0 && earnedFrom(ids(15)) === 1
-      && earnedFrom(ids(29)) === 1 && earnedFrom(ids(30)) === 2 && earnedFrom(ids(100)) === 6;
-    // 5 clears → 0 SP. Skills costing 9 over-spend → full refund + notice.
+    const rate = earnedFrom(ids(2)) === 0 && earnedFrom(ids(3)) === 1 && earnedFrom(ids(6)) === 2
+      && earnedFrom(ids(10)) === 3 && earnedFrom(ids(15)) === 4 && earnedFrom(ids(30)) === 6 && earnedFrom(ids(100)) === 11;
+    // 5 clears (1★ each = 5★) → 1 SP. Skills costing 9 over-spend → full refund to 1 SP + notice.
     const old = normalizeSave({ version: 1, cleared: ids(5), skills: { str: 60, spd: 15, sta: 14, ultStr: true, ultSpd: false, ultSta: false, points: 0 } } as unknown as Partial<SaveData>);
-    const okOld = old.skills.points === 0 && spentPoints(old.skills) === 0 && old.respecNotice && old.activeLoadout === 0 && old.loadouts.length === 3;
-    // 45 clears → 3 SP. Skills at 20 and 10 cost 3 → 0 spare (exact).
-    const fit = normalizeSave({ version: 1, cleared: ids(45), skills: { str: 20, spd: 10, sta: 0, ultStr: false, ultSpd: false, ultSta: false, points: 90 } } as unknown as Partial<SaveData>);
+    const okOld = old.skills.points === 1 && spentPoints(old.skills) === 0 && old.respecNotice && old.activeLoadout === 0 && old.loadouts.length === 3;
+    // 10 clears (10★) → 3 SP. Skills at 20 and 10 cost 3 → 0 spare (exact).
+    const fit = normalizeSave({ version: 1, cleared: ids(10), skills: { str: 20, spd: 10, sta: 0, ultStr: false, ultSpd: false, ultSta: false, points: 90 } } as unknown as Partial<SaveData>);
     const okFit = fit.skills.str === 20 && fit.skills.spd === 10 && fit.skills.points === 0 && !fit.respecNotice && fit.loadouts[0].str === 20;
     const oneTap = spendPoint({ ...defaultSkills(), points: 1, str: 0 }, 'str');
     const okTap = oneTap.str === 10 && oneTap.points === 0;
-    push('SP economy + migration', rate && okOld && okFit && okTap, `15★=1 SP; 100→6; over-spent refund notice=${old.respecNotice}; 45 clears keep 20/10 spare ${fit.skills.points}; one tap str=${oneTap.str}`);
-    // 150 clears → 10 SP. Six taps fill speed, seventh ultimate, eighth strength → 2 spare.
+    push('SP economy + migration', rate && okOld && okFit && okTap, `3★=1 SP; 15★=4; 100→11; over-spent refund notice=${old.respecNotice}; 10 clears keep 20/10 spare ${fit.skills.points}; one tap str=${oneTap.str}`);
+    // 150 clears → 16 SP. Six taps fill speed, seventh ultimate, eighth strength → 8 spare.
     const sv = normalizeSave({ version: 1, cleared: ids(150) } as Partial<SaveData>);
-    // Cap: only 100 levels exist in playable set, but cleared ids still count for SP math in normalize.
-    // Use 150 synthetic ids → floor(150/15)=10 SP.
     for (let i = 0; i < 6; i++) sv.skills = spendPoint(sv.skills, 'spd');
     sv.skills = spendPoint(sv.skills, 'spd');
     sv.skills = spendPoint(sv.skills, 'str');
     const spent = spentPoints(sv.skills);
-    const filled = sv.skills.spd === 60 && sv.skills.ultSpd && sv.skills.str === 10 && sv.skills.points === 2;
+    const filled = sv.skills.spd === 60 && sv.skills.ultSpd && sv.skills.str === 10 && sv.skills.points === 8;
     resetActiveLoadout(sv);
-    const okReset = spent === 8 && filled && sv.skills.points === earnedPoints(sv) && sv.skills.points === 10 && !sv.skills.ultSpd && sv.skills.spd === 0;
+    const okReset = spent === 8 && filled && sv.skills.points === earnedPoints(sv) && sv.skills.points === 16 && !sv.skills.ultSpd && sv.skills.spd === 0;
     push('Respec (reset)', okReset, `spent ${spent} (6 speed + ult + 1 strength) → refund to ${sv.skills.points}/${earnedPoints(sv)}`);
-    // Loadouts: 4 speed then 5 stamina on other build. 150→10 SP; after 4 spd spare=6; other 5 sta → 5; empty keeps 10.
+    // Loadouts: 4 speed then 5 stamina on other build. 150→16 SP; after 4 spd spare=12; other 5 sta → 11; empty keeps 16.
     for (let i = 0; i < 4; i++) sv.skills = spendPoint(sv.skills, 'spd');
     switchLoadout(sv, 1);
     for (let i = 0; i < 5; i++) sv.skills = spendPoint(sv.skills, 'sta');
     const m2 = modifiersFromSkills(sv.skills);
     switchLoadout(sv, 0);
     const m1 = modifiersFromSkills(sv.skills);
-    const back = sv.skills.spd === 40 && sv.skills.sta === 0 && sv.skills.points === 6 && sv.loadouts[1].sta === 50;
+    const back = sv.skills.spd === 40 && sv.skills.sta === 0 && sv.skills.points === 12 && sv.loadouts[1].sta === 50;
     const differ = JSON.stringify(m1) !== JSON.stringify(m2);
     push('Loadout switch', back && differ && sv.activeLoadout === 0, `slot1 speed 40 (+${sv.skills.points} spare) ↔ slot2 stamina 50; modifiers differ=${differ}`);
     const re = normalizeSave(JSON.parse(JSON.stringify(sv)) as Partial<SaveData>);
-    push('Loadout save round-trip', re.loadouts[1].sta === 50 && re.skills.spd === 40 && re.loadouts[2].points === 10, `slots ${re.loadouts.map((l) => `${l.str}/${l.spd}/${l.sta}+${l.points}`).join(' | ')}`);
+    push('Loadout save round-trip', re.loadouts[1].sta === 50 && re.skills.spd === 40 && re.loadouts[2].points === 16, `slots ${re.loadouts.map((l) => `${l.str}/${l.spd}/${l.sta}+${l.points}`).join(' | ')}`);
   }
 
   // ---------------------------------------------------------------- v0.7 bosses
@@ -1508,9 +1506,9 @@ async function main(): Promise<void> {
       recordClear(mig, 99);
       if (progressOf(mig, 'hero').cleared.includes(99)) { console.error('081 mage clear leaked to hero'); process.exit(1); }
       if (!progressOf(mig, 'mage').cleared.includes(99)) { console.error('081 mage clear missing'); process.exit(1); }
-      // Skill points: floor(best stars / 15). Hero 45 → 3. Mage 3 → 0.
-      if (earnedFromProgress(progressOf(mig, 'hero')) !== 3) { console.error('081 hero SP', earnedFromProgress(progressOf(mig, 'hero'))); process.exit(1); }
-      if (earnedFromProgress(progressOf(mig, 'mage')) !== 0) { console.error('081 mage SP', progressOf(mig, 'mage')); process.exit(1); }
+      // Front-loaded SP: 45×1★ → 7 SP; Mage 3×1★ (after clearing 99) → 1 SP.
+      if (earnedFromProgress(progressOf(mig, 'hero')) !== 7) { console.error('081 hero SP', earnedFromProgress(progressOf(mig, 'hero'))); process.exit(1); }
+      if (earnedFromProgress(progressOf(mig, 'mage')) !== 1) { console.error('081 mage SP', progressOf(mig, 'mage')); process.exit(1); }
       console.log('save migration per-character progress ok');
       const kept = normalizeSave({
         version: 1,
@@ -1527,8 +1525,8 @@ async function main(): Promise<void> {
         character: 'mage',
         progress: {
           hero: { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] },
-          // 15×1★ → 1 SP for the mapped w1.
-          mage: { cleared: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], clears: {}, highestCleared: 15, seenBosses: [] },
+          // 3×1★ → 1 SP for the mapped w1 (front-loaded first SP at 3★!).
+          mage: { cleared: [1, 2, 3], clears: {}, highestCleared: 3, seenBosses: [] },
           tech: { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] },
         },
         mage: {
@@ -1550,7 +1548,7 @@ async function main(): Promise<void> {
         console.error('dead spell ids should leave the bar', kept.mage.spellBars[0]);
         process.exit(1);
       }
-      // ~10 kept weather nodes need 10 SP → at least 150★.
+      // ~10 kept weather nodes need 10 SP → 78★+ (150★ gives 16 SP).
       const chainIds = Array.from({ length: 150 }, (_, i) => i + 1);
       const chain = normalizeSave({
         ...kept,
@@ -1582,10 +1580,11 @@ async function main(): Promise<void> {
 
       // Old and new trees must not add. Web localStorage and iOS Preferences
       // both reach this through normalizeSave. A second pass must not grow stats.
-      const ids90 = Array.from({ length: 90 }, (_, i) => i + 1);
+      // 30×1★ → 6 SP (exact fit for str10 + sta40 + ultSta = 6 spent).
+      const ids30 = Array.from({ length: 30 }, (_, i) => i + 1);
       const legacyHero = normalizeSave({
         version: 1,
-        cleared: ids90,
+        cleared: ids30,
         skills: { str: 10, wis: 40, ultWis: true, known: ['w1', 'wind_1'] },
         loadouts: [
           { str: 10, wis: 40, ultWis: true, known: ['w1'] },
@@ -1616,7 +1615,7 @@ async function main(): Promise<void> {
       }
       const noResurrect = normalizeSave({
         version: 1,
-        cleared: ids90,
+        cleared: ids30,
         skills: { sta: 0, wis: 60, str: 10 },
         activeLoadout: 0,
       } as unknown as Partial<SaveData>);
@@ -1626,7 +1625,7 @@ async function main(): Promise<void> {
       }
       const oneUlt = normalizeSave({
         version: 1,
-        cleared: ids90,
+        cleared: ids30,
         skills: { ultSta: false, ultWis: true, wis: 10 },
         activeLoadout: 0,
       } as unknown as Partial<SaveData>);
@@ -1635,15 +1634,16 @@ async function main(): Promise<void> {
         console.error('ultWis must fold into one ultSta, not a second stack', oneUlt.skills, oneUltAgain.skills);
         process.exit(1);
       }
-      const ids30 = Array.from({ length: 30 }, (_, i) => i + 1);
+      // 6×1★ → 2 SP (exact fit for w1 + w2).
+      const ids6 = Array.from({ length: 6 }, (_, i) => i + 1);
       const bothTrees = normalizeSave({
         version: 1,
-        cleared: ids90,
+        cleared: ids30,
         skills: { str: 10 },
         activeLoadout: 0,
         progress: {
-          hero: { cleared: ids90, clears: {}, highestCleared: 90, seenBosses: [] },
-          mage: { cleared: ids30, clears: {}, highestCleared: 30, seenBosses: [] },
+          hero: { cleared: ids30, clears: {}, highestCleared: 30, seenBosses: [] },
+          mage: { cleared: ids6, clears: {}, highestCleared: 6, seenBosses: [] },
           tech: { cleared: [], clears: {}, highestCleared: 0, seenBosses: [] },
         },
         mage: {
@@ -1678,6 +1678,25 @@ async function main(): Promise<void> {
         process.exit(1);
       }
       console.log('legacy trees do not double-stack');
+    }
+
+    // Mr. Lai (黎生 / rusher): spawns outside open doors on L4 and immediately rushes inward when doorOpen > 0.35.
+    {
+      const lv4 = LEVELS.find((l) => l.id === 4)!;
+      const rSim = new Sim(lv4, modifiersFromSkills(defaultSkills()), mulberry32(42));
+      const lai = rSim.crowd.agents.find((a) => a.kind === 'rusher');
+      if (!lai || lai.mode !== 'boarder') {
+        console.error('L4 should spawn Mr. Lai as a front-row boarder', lai);
+        process.exit(1);
+      }
+      const startX = lai.body.x;
+      rSim.doorOpen = 1;
+      for (let i = 0; i < 45; i++) rSim.step(1 / 60, { x: 0, z: 0, mag: 0, shoveHeld: false });
+      if (lai.body.x <= startX + 0.5) {
+        console.error('Mr. Lai failed to charge into the train car on door open', { startX, endX: lai.body.x });
+        process.exit(1);
+      }
+      console.log(`Mr. Lai (rusher) immediate door-open charge ok (${startX.toFixed(2)} → ${lai.body.x.toFixed(2)})`);
     }
   }
 

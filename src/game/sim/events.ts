@@ -22,6 +22,17 @@ export type SimEvent =
   | { t: 'status'; agentId: number; kind: string; until: number }
   | { t: 'chain'; pts: { x: number; z: number }[] }
   | { t: 'gadget'; id: string; x: number; z: number }
-  | { t: 'coins'; amount: number; kind: string };
+  | { t: 'coins'; amount: number; kind: string }
+  // v0.9 skill juice & HK rusher (黎生)
+  | {
+      t: 'skillFx';
+      kind: 'chargedShove' | 'groundPound' | 'split' | 'hurdle' | 'leap' | 'secondWind' | 'rush';
+      x: number;
+      z: number;
+      dx?: number;
+      dz?: number;
+      r?: number;
+    }
+  | { t: 'rusherBump'; x: number; z: number; dx: number; dz: number; power: number };
 
 export type Emit = (e: SimEvent) => void;

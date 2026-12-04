@@ -157,25 +157,37 @@ export class Player {
     this.lean.rotation.x += (lx - this.lean.rotation.x) * Math.min(1, dt * 12);
     this.lean.rotation.z += (lz - this.lean.rotation.z) * Math.min(1, dt * 12);
 
-    // Ring: stamina colour, shove charge growth, cooldown dim.
+    // Ring: stamina colour, shove charge growth (gold flash when Charged Shove ready!), cooldown dim.
     const st = p.stamina / p.staminaMax;
     const c = this.ringMat.color;
+    const rushing = p.isRushing(now);
+    const chargeReady = p.mods.hasChargedShove && charge >= 0.85;
     if (p.winded) c.setRGB(0.9, 0.2, 0.2);
-    else if (charge > 0) c.setRGB(1, 0.6 - charge * 0.3, 0.1);
+    else if (chargeReady) c.setRGB(1, 0.86, 0.12);
+    else if (charge > 0) c.setRGB(1, 0.58 - charge * 0.25, 0.1);
+    else if (rushing) c.setRGB(1, 0.65, 0.15);
     else if (p.isSensing(now)) c.setRGB(0.3, 1, 0.85);
     else if (this.skin === 'mage') c.setRGB(0.81, 0.58, 0.98); // violet marker
+    else if (this.skin === 'tech') c.setRGB(0.22, 0.95, 0.58); // cyber green-amber marker
     else c.setRGB(0.3 + (1 - st) * 0.6, 0.76 * st + 0.2, 0.97 * st);
     const ringBase = this.skin === 'mage' ? 1.22 : 1;
-    this.ring.scale.setScalar(ringBase + charge * 0.6 + (p.isSensing(now) ? Math.sin(time * 8) * 0.08 : 0));
+    const chargePulse = chargeReady ? 0.15 * Math.sin(time * 28) : 0;
+    this.ring.scale.setScalar(ringBase + charge * 0.65 + chargePulse + (rushing ? 0.18 : 0) + (p.isSensing(now) ? Math.sin(time * 8) * 0.08 : 0));
     this.ringMat.opacity = p.shoveCd > 0 ? 0.45 : 0.95;
 
-    // Ult tints. Her weight is a buff on her body, after those.
+    // Ult / Rush / Charged tints. Her weight is a buff on her body, after those.
     if (p.isCharging(now)) {
       this.bodyMat.emissive.setRGB(1, 0.45, 0.05);
       this.bodyMat.emissiveIntensity = 0.6 + Math.sin(time * 20) * 0.25;
     } else if (p.isDashing(now) || p.isLeaping(now)) {
       this.bodyMat.emissive.setRGB(0.2, 0.9, 1);
       this.bodyMat.emissiveIntensity = 0.8;
+    } else if (chargeReady) {
+      this.bodyMat.emissive.setRGB(1, 0.78, 0.1);
+      this.bodyMat.emissiveIntensity = 0.48 + Math.sin(time * 24) * 0.18;
+    } else if (rushing) {
+      this.bodyMat.emissive.setRGB(1, 0.52, 0.1);
+      this.bodyMat.emissiveIntensity = 0.35 + Math.sin(time * 16) * 0.12;
     } else if (p.winded) {
       this.bodyMat.emissive.setRGB(0.4, 0, 0);
       this.bodyMat.emissiveIntensity = 0.25 + Math.sin(time * 6) * 0.15;
@@ -185,12 +197,16 @@ export class Player {
     } else {
       this.bodyMat.emissiveIntensity = 0;
     }
-    // Glow: breathes gently; matches ult / winded / her weight.
+    // Glow: breathes gently; matches ult / rush / winded / her weight / character skin.
     const g = this.glowMat.color;
     if (p.isCharging(now)) g.setRGB(1, 0.6, 0.15);
-    else if (p.isDashing(now)) g.setRGB(0.4, 1, 1);
+    else if (p.isDashing(now) || p.isLeaping(now)) g.setRGB(0.4, 1, 1);
+    else if (chargeReady) g.setRGB(1, 0.88, 0.2);
+    else if (rushing) g.setRGB(1, 0.65, 0.18);
     else if (p.winded) g.setRGB(1, 0.3, 0.3);
     else if (braced) g.setRGB(0.86, 0.62, 1);
+    else if (this.skin === 'mage') g.setRGB(0.74, 0.54, 1);
+    else if (this.skin === 'tech') g.setRGB(1, 0.69, 0.23);
     else g.setRGB(0.35, 0.82, 1);
     this.glowMat.opacity = (this.skin === 'mage' ? 0.96 : 0.88) + 0.12 * Math.sin(time * 4);
     this.xrayMat.color.copy(g);
