@@ -1,10 +1,9 @@
 # iOS App Store plan: 逼落車 / Exit Rush
 
-> **Current mission for agents.** Read [`../AGENTS.md`](../AGENTS.md) first.
-> Status (Oct 2026): web build v0.6.3 is live on GitHub Pages. **No native wrapper exists yet.** `.gitignore` has a placeholder entry
-> for `ios/` and `android/`.
-> Legend: 🤖 = an agent can do it in the repo · 👤 = **owner-only** (Kingsley: accounts, money, legal, Apple UI, device) ·
-> **(to add)** = a script, file, or dependency that does **not** exist yet.
+> **Stale as a mission log (written before the native wrapper existed).** The iOS app is already on the App Store. Current status and open work: [`COLLABORATION.md`](./COLLABORATION.md). Treat the checklists below as historical background, not “do this from scratch.”
+
+> **Historical (Oct 2026) mission header, kept for the checklists below.** Read [`../AGENTS.md`](../AGENTS.md) and [`COLLABORATION.md`](./COLLABORATION.md) first.
+> A native wrapper **does** exist now; `ios/` is committed. Legend still applies: 🤖 = an agent can do it in the repo · 👤 = **owner-only** (Kingsley: accounts, money, legal, Apple UI, device).
 
 Facts checked against official sources on 2026-10-06 (links inline). Re-check anything marked "verify" before relying on it.
 

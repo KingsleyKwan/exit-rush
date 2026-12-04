@@ -1,5 +1,7 @@
 # Handoff: continue Exit Rush from v0.8.1 → App Store
 
+> **Stale as a mission log (written for v0.8.1 → first App Store ship).** The game is already live. Current status, open work, and agent collaboration: [`docs/COLLABORATION.md`](./COLLABORATION.md). Do not start Capacitor, IAP, or Game Center from this file — those already shipped.
+
 > **Paste-in prompt for Grok Build on Kingsley's MacBook.**  
 > Clone / pull this repo, open Grok Build in the repo root (it reads `AGENTS.md`), then paste:
 >

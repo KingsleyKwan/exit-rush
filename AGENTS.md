@@ -1,8 +1,9 @@
 <!-- v0.8.3: distinct school/verb VFX; Cool Breeze ice array -->
 # AGENTS.md — 逼落車 / Exit Rush (香城鐵路 · Hong City Rail)
 
-Read this first, then read **[`docs/APP_STORE.md`](docs/APP_STORE.md)**. It describes the **current mission: ship on the iOS App Store**.
-If the owner gave you a kickoff prompt, it is probably [`docs/GROK_BUILD_PROMPT.md`](docs/GROK_BUILD_PROMPT.md).
+**The game is already on the iOS App Store.** For live version state, open work, and how Grok Bot (逼上車) and Antigravity collaborate through this repo, start with **[`docs/COLLABORATION.md`](docs/COLLABORATION.md)**. Antigravity should also read [`GEMINI.md`](GEMINI.md).
+
+Then read this file for hard rules and the codebase map. [`docs/APP_STORE.md`](docs/APP_STORE.md), [`docs/HANDOFF.md`](docs/HANDOFF.md), and [`docs/GROK_BUILD_PROMPT.md`](docs/GROK_BUILD_PROMPT.md) still contain pre-launch (v0.8.x) text and are **not** the current mission log.
 
 Owner: **Kingsley Kwan**, a software developer in Hong Kong who plays on iPhone. Repo: `KingsleyKwan/exit-rush` (public).
 Live web build: <https://kingsleykwan.github.io/exit-rush/>
@@ -18,9 +19,9 @@ of each type every 10 levels from L20 (v0.7, `src/game/bosses.ts`, `docs/BOSSES.
 3-branch constellation skill tree (力量 STR / 速度 SPD / 體力 STA), per-station themes, original synthesised audio,
 and EN + 粵 (zh-HK) UI.
 
-- Version: see `package.json` → `version` (0.8.6). Earlier skill points, Katie Breeze teach until first cast, green-door ghost until first steer.
+- Web package version: see `package.json` → `version` (still 0.8.10 as of Dec 2026). The **iOS marketing version** lives in `ios/App` (`MARKETING_VERSION`, last shipped path was 1.0.2 live / 1.0.3 submitted — see `docs/COLLABORATION.md`). Skill points are `floor(best stars / 15)`, not 1 per 5 first clears.
 - Levels **1–100** are playable. L20/30/…/90 are boss levels (one king each), L99 is the final exam, and L100 (頓沙嘴 · 十一煙花後, all eight kings) unlocks after you clear L99.
-- Every **5** first clears give 1 skill point; replays give 0 (20 points from 100 levels). One point learns one skill (power jumps 10 / 20 / … / 60) or the ultimate. Points are derived from that character's `cleared`. Free respec, plus 3 loadouts (`save.loadouts`, `activeLoadout`).
+- Skill points: `floor(best-star sum / 15)` per character (`STARS_PER_SKILL_POINT` in `src/game/storage.ts`). Beating your best on a level fills the bank; a replay with the same stars gives 0. One point learns one skill (power jumps 10 / 20 / … / 60) or the ultimate. Free respec, plus 3 loadouts (`save.loadouts`, `activeLoadout`).
 
 ## 2. Hard rules (do not break)
 
@@ -69,7 +70,7 @@ and EN + 粵 (zh-HK) UI.
 | Persistence | `localStorage` key `exit-rush-v1` (pre-rename keys auto-migrated) with an in-memory fallback (`src/game/storage.ts`) |
 | Tests | Headless sim + balance bot (`scripts/simTest.ts`, bundled with esbuild, which comes in through Vite) |
 | Deploy | GitHub Actions → GitHub Pages (`.github/workflows/pages.yml`, Node 20, `npm ci`, `BASE_PATH=/exit-rush/`) |
-| Native (mission) | **Capacitor 8 → iOS**, not started yet. See `docs/APP_STORE.md` |
+| Native | **Capacitor 8 → iOS**, already shipping. See `docs/COLLABORATION.md`. Xcode project in `ios/App`. |
 
 Runtime dependency: only `three`. Dev dependencies: `@types/three`, `typescript`, `vite`.
 
@@ -92,10 +93,11 @@ src/
   ui/                       renderUI.ts (screen router), menuScreens.ts, playScreens.ts,
                             constellationSkills.ts (skill tree UI), icons.ts, uiShared.ts
   game/
-    Game.ts                 orchestrator: renderer, loop (fixed 60 Hz sim + interpolation), screens,
-                            lifecycle (visibilitychange/pagehide/blur → auto-pause), quality tier
-    sim/                    PURE TS, no three.js: Sim.ts, CrowdSim.ts, PlayerSim.ts, Physics.ts
-                            (spatial hash, soft contacts), tuning.ts (all knobs; window.TUNING with ?debug), rng.ts, events.ts
+    Game.ts                 orchestrator (~1k lines after the PR #1 split); helpers in `src/game/flow/`
+                            (hudBridge, lifecycle, screenFlow, settingsBridge, simFeedback, constants)
+    sim/                    PURE TS, no three.js: Sim.ts, CrowdSim.ts (orchestrator), `sim/crowd/*`
+                            helpers, PlayerSim.ts, Physics.ts (spatial hash, soft contacts),
+                            tuning.ts (all knobs; window.TUNING with ?debug), rng.ts, events.ts
     TrainScene.ts           car, side doors, benches, platform, station signs (render only)
     Crowd.ts, Passenger.ts, Player.ts, characters.ts   render-side crowd / chibi geometry
     PassengerTypes.ts       passenger kinds (normal, stench, family, brat, couple, angry, luggage, squat, loud)
@@ -118,8 +120,7 @@ docs/                       GAME_DESIGN, LEVELS, BOSSES, SKILL_TREE, STATIONS (o
 .github/workflows/pages.yml GitHub Pages deploy on push to main
 ```
 
-`.gitignore` already lists `ios/`, `android/`, `.capacitor/` (placeholder "future" entries). For the App Store work the
-**`ios/` folder should be committed**. Remove that ignore line in the Capacitor PR (see APP_STORE.md §B).
+The `ios/` Xcode project **is committed**. Keep ignoring `ios/App/App/public/` (regenerated by `npx cap sync ios`) and never commit `ios/derivedData/`, `*.p8`, or `~/.appstoreconnect/`.
 
 ## 5. Run / dev / build / test
 
