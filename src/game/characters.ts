@@ -68,6 +68,12 @@ interface Spec {
   cargo?: boolean;
   /** Gear L: hood shell around the back of the head. */
   bigHood?: boolean;
+  /** 黎生 (Mr. Lai): necktie colour. */
+  tie?: number;
+  /** 黎生: leather briefcase in right hand. */
+  briefcase?: boolean;
+  /** 黎生: square dark-frame glasses. */
+  glasses?: boolean;
 }
 
 const Y = new THREE.Vector3(0, 1, 0);
@@ -255,6 +261,10 @@ function buildCharacter(s: Spec): { geo: THREE.BufferGeometry; shell: THREE.Buff
     b.add(new THREE.BoxGeometry(TW * 0.62, 0.045, 0.06), s.collar, [0, cy, 0.075], [0.35, 0, 0]);
     b.add(new THREE.BoxGeometry(0.035, 0.12, 0.012), s.collar, [0, cy - 0.07, TD / 2 + 0.006]);
   }
+  if (s.tie !== undefined) {
+    b.add(new THREE.BoxGeometry(0.055, 0.045, 0.022), s.tie, [0, 0.73, TD / 2 + 0.012]);
+    b.add(new THREE.BoxGeometry(0.044, 0.24, 0.018), s.tie, [0, 0.59, TD / 2 + 0.014]);
+  }
   if (s.hood) {
     const hy = sit ? 0.58 : 0.76;
     b.add(new THREE.BoxGeometry(TW * 0.8, 0.13, 0.1), shade(torsoCol, 0.85), [0, hy, -TD / 2 - 0.02], [-0.3, 0, 0]);
@@ -356,6 +366,11 @@ function buildCharacter(s: Spec): { geo: THREE.BufferGeometry; shell: THREE.Buff
       const pp: V3 = [hp[0] - 0.02, hp[1] + 0.05, hp[2] + 0.02];
       b.add(new THREE.BoxGeometry(0.08, 0.135, 0.018), 0x202024, pp, [-0.55, 0, 0]);
       b.add(new THREE.BoxGeometry(0.066, 0.115, 0.006), 0x9fdcff, [pp[0], pp[1] + 0.006, pp[2] - 0.012], [-0.55, 0, 0]);
+    }
+    if (s.briefcase && sx === 1) {
+      b.add(new THREE.BoxGeometry(0.075, 0.22, 0.3), 0x3b2618, [hp[0] + 0.04, hp[1] - 0.14, hp[2] + 0.04]);
+      b.add(new THREE.BoxGeometry(0.08, 0.03, 0.12), 0x1a1410, [hp[0] + 0.04, hp[1] - 0.02, hp[2] + 0.04]);
+      b.add(new THREE.BoxGeometry(0.082, 0.024, 0.04), 0xd4af37, [hp[0] + 0.04, hp[1] - 0.08, hp[2] + 0.04]);
     }
   }
 
@@ -527,6 +542,15 @@ function buildCharacter(s: Spec): { geo: THREE.BufferGeometry; shell: THREE.Buff
       b.add(new THREE.BoxGeometry(0.034, 0.02, 0.01), 0xf4fff8, [sx * R * 0.38, vy, vz + 0.026], tilt);
     }
   }
+  if (s.glasses) {
+    const gy = HY - 0.002;
+    const gz = zOn(0, gy) + 0.026;
+    for (const sx of [-1, 1]) {
+      b.add(new THREE.BoxGeometry(0.088, 0.068, 0.018), 0x16181e, [sx * 0.074 * hs, gy, gz]);
+      b.add(new THREE.BoxGeometry(0.064, 0.044, 0.022), 0xd8f1ff, [sx * 0.074 * hs, gy, gz + 0.003]);
+    }
+    b.add(new THREE.BoxGeometry(0.04, 0.014, 0.016), 0x16181e, [0, gy + 0.01, gz]);
+  }
   return { geo: b.build(), shell: b.buildShell() };
 }
 
@@ -559,7 +583,8 @@ export type Look =
   | 'luggage'
   | 'squat'
   | 'squatWalk'
-  | 'loud';
+  | 'loud'
+  | 'rusher';
 
 const SKIN = 0xf2c6a0;
 const DARK_HAIR = 0x2a2830;
@@ -598,6 +623,8 @@ const SPECS: Record<Look | 'hero' | 'mage' | 'tech', Spec> = {
   squat: { skin: SKIN, hair: DARK_HAIR, style: 'short', shirt: 0x5c6bc0, sleeves: 'short', pants: 0x37474f, shoes: 0x263238, crouch: true, bw: 1.1, brows: 'firm', mouth: 'flat', phone: true },
   squatWalk: { skin: SKIN, hair: DARK_HAIR, style: 'short', shirt: 0x5c6bc0, sleeves: 'short', pants: 0x37474f, shoes: 0x263238, bw: 1.1, brows: 'firm', mouth: 'flat', phone: true },
   loud: { skin: 0xeab48c, hair: 0x2a2026, style: 'short', shirt: 0xf39c12, sleeves: 'short', pants: 0x3e3a4a, shoes: 0xf5f5f5, collar: 0xd35400, bw: 1.06, brows: 'firm', mouth: 'shout', phoneEar: true },
+  // 黎生 (Mr. Lai): dark navy suit, crisp white shirt, bold red tie, glasses, briefcase!
+  rusher: { skin: SKIN, hair: 0x1c1c22, style: 'short', shirt: 0xffffff, jacket: 0x1b2b4a, inner: 0xffffff, sleeves: 'long', pants: 0x162036, shoes: 0x111114, collar: 0xffffff, tie: 0xd32f2f, briefcase: true, glasses: true, brows: 'firm', mouth: 'shout', bw: 1.04 },
 };
 
 export const LOOKS = Object.keys(SPECS).filter((k) => k !== 'hero' && k !== 'mage' && k !== 'tech') as Look[];

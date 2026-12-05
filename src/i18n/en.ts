@@ -126,6 +126,7 @@ export interface Dict {
     luggage: string;
     squat: string;
     loud: string;
+    rusher: string;
   };
   sfxNote: string;
   mute: string;
@@ -149,6 +150,7 @@ export interface Dict {
     luggage: string;
     squat: string;
     loud: string;
+    rusher: string;
   };
   typeIcons: string;
   on: string;
@@ -384,6 +386,13 @@ export interface Dict {
   crowdGap: string;
   crowdWall: string;
   crowdTeach: string;
+  fxRush: string;
+  fxCharged: string;
+  fxPound: string;
+  fxSplit: string;
+  fxHurdle: string;
+  fxLai: string;
+  spNextMeter: string;
 }
 
 export const en: Dict = {
@@ -402,7 +411,7 @@ export const en: Dict = {
   loseHint: 'Try a different path — or invest in Strength.',
   loseHintHero: 'Try a different path — or invest in Strength.',
   loseHintMage: 'Cast Breeze, or learn a spell. Strength will not help Katie.',
-  loseHintTech: 'Shove with your gloves. Clear a station for coins, then open Gear.',
+  loseHintTech: 'Shove with Gloves & blast Turbo Fan! Clear stations for coins to upgrade Gear.',
   skillPoints: 'Skill points',
   strength: 'Strength',
   speed: 'Speed',
@@ -434,9 +443,9 @@ export const en: Dict = {
   time: 'Time',
   level: 'Level',
   density: 'Crowd',
-  howTo: 'Drag anywhere to steer · hold ✊ to shove · get out before the doors close.',
-  howToMage: 'Drag anywhere to steer. Wind blows people aside. Cold, her weight, and the mixes are each their own skill.',
-  howToTech: 'Drag anywhere to steer · hold shove with your gloves · get out before the doors close.',
+  howTo: 'Drag to steer · hold ✊ to shove (triggers Momentum Rush!) · get off before the doors close.',
+  howToMage: 'Drag to steer · nimble weather caster · tap Wind / Ice / Gravity spells to clear the car!',
+  howToTech: 'Drag to steer · starts with Gloves + Turbo Fan · tap gadgets & collect coins to upgrade!',
   language: 'Language',
   clearBonus: '+1 skill point',
   replayBonus: '+{n} skill points (replay {n}/{max})',
@@ -445,7 +454,7 @@ export const en: Dict = {
   skillProgress: '{n}/{max} clears → next point',
   back: 'Back',
   levelsTeaser: 'All 100 levels · clear 99 to unlock the Lv100 finale',
-  skillHowto: 'Every 15 best stars = 1 skill point. Each skill costs 1.',
+  skillHowto: 'First skill point at 3★ (then 6★, 10★, 15★…). Each skill costs 1.',
   spellHowto: 'Three lines leave the centre. A skill between two others needs both of that rank, and the mix before it.',
   spellNeed: 'Learn {name} first.',
   spellNeedTwo: 'Learn {a} and {b} first.',
@@ -496,6 +505,7 @@ export const en: Dict = {
     luggage: 'Luggage',
     squat: 'Squatter',
     loud: 'Loudmouth',
+    rusher: 'Mr. Lai (Rusher)',
   },
   sfxNote: 'All sounds are original. Fiction: 香城鐵路 / Hong City Rail — not affiliated with any real railway.',
   mute: 'Mute',
@@ -518,6 +528,7 @@ export const en: Dict = {
     luggage: 'That giant suitcase blocks the aisle.',
     squat: 'Walks like anyone. Once he squats, he is the hardest to move.',
     loud: 'Shouting into the phone. The noise ring drains stamina.',
+    rusher: 'Loves work! Charges straight in the second doors open.',
   },
   typeIcons: 'Type icons',
   on: 'On',
@@ -527,11 +538,11 @@ export const en: Dict = {
   // Menu howto chips reuse the same sentences as in-run teach tips (R4).
   hintShove: 'Hold shove — stamina drains',
   hintCast: 'Tap Breeze toward the green door',
-  hintGear: 'Hold shove with your gloves',
+  hintGear: 'Hold shove + tap Turbo Fan to clear!',
   hintExit: 'Get off',
   tipShoveHold: 'Hold shove — stamina drains',
   tipMageBreeze: 'Tap Breeze toward the green door',
-  tipTechGloves: 'Hold shove with your gloves',
+  tipTechGloves: 'Hold shove + tap Turbo Fan to clear!',
   tipBossWear: 'Push the king — the temper bar drains, then he yields',
   finale: 'Finale',
   cleared: 'Cleared',
@@ -553,9 +564,9 @@ export const en: Dict = {
   starLine3: 'Three stars! Skills paid off',
   starLine2: 'Two stars — you can go faster',
   starLine1: 'One star clear — on time is enough',
-  skillFromStars: 'Every 15 best stars become 1 skill point. Beating your best fills the meter.',
-  starsSpMigrated: 'Skill points are now 1 per 15 best stars. Totals were updated.',
-  clearBonusStars: '+{n} skill point (15-star bank)',
+  skillFromStars: 'First point at 3★ (then 6★, 10★, 15★…). Beat your best to earn faster!',
+  starsSpMigrated: 'Skill points now unlock much earlier (first at 3★!). Totals were updated.',
+  clearBonusStars: '+{n} skill point earned!',
   clearNoStarBonus: 'Same stars as before — no new skill points',
   renameTitle: 'What name for the board?',
   renameHint: 'Shown on each station’s local Top 10. Change anytime in settings.',
@@ -577,11 +588,18 @@ export const en: Dict = {
   crowdGap: 'Wider gaps between the seats',
   crowdWall: 'Human wall won’t move — go around',
   crowdTeach: 'Some spots stand packed and still — doors still open',
+  fxRush: 'Momentum Rush!',
+  fxCharged: 'Power Shove!',
+  fxPound: 'Ground Pound!',
+  fxSplit: 'Couple Split!',
+  fxHurdle: 'Hurdle!',
+  fxLai: 'Mr. Lai: "Love work!"',
+  spNextMeter: '{into}/{step}★ → next SP ({left}★ to go)',
   levelsTeaserV05: 'Short exits · learn one special every few levels',
   doorClosedToast: "This door won't open!",
   doorMind: 'Please mind the door.',
-  trainCallJa: '{station}、{station}。ドアが開きます。',
-  trainCallEn: '{station}. Doors will open.',
+  trainCallJa: '下一站：{station}。左邊車門將會打開。',
+  trainCallEn: 'Next station: {station}. Doors will open on the left.',
   doorBanner: 'Only {n} doors open',
   doorBannerZh: '只開{n}道門',
   doorBannerEn: 'Only {n} doors open',
@@ -675,8 +693,8 @@ export const en: Dict = {
   needLevel: 'Clear level {n} first.',
   needCoins: 'Not enough coins. Clear levels to earn them.',
   earnCoins: 'Clear a station to earn coins.',
-  gearStarter: 'Starter',
-  glovesReady: 'Starter gloves are ready. Clear stations to earn coins.',
+  gearStarter: 'Starter Kit',
+  glovesReady: 'Starter Gloves + Turbo Fan equipped! Clear stations to earn coins.',
   gearKindOn: 'Always on',
   gearKindTap: 'Button',
   slotGadget: 'Gadget',

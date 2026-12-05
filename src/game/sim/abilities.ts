@@ -226,15 +226,15 @@ function techAbility(id: string, mods: PlayerMods): AbilityDef | null {
       id,
       resource: 'none',
       cost: 0,
-      cd: 6,
-      counters: ['stench'],
+      cd: 5,
+      counters: ['stench', 'rusher'],
       cast(ctx) {
         const { dx, dz } = aimDir(ctx);
         const px = ctx.player.body.x;
         const pz = ctx.player.body.z;
-        const range = pick(2, 2.3, 2.6);
-        const impulse = pick(3, 3.6, 4.2);
-        const aura = pick(3, 4, 5);
+        const range = pick(2.3, 2.65, 3.0);
+        const impulse = pick(3.6, 4.3, 5.0);
+        const aura = pick(3.5, 4.5, 5.5);
         ctx.emit({ t: 'gadget', id, x: px, z: pz });
         for (const a of ctx.crowd.agents) {
           const vx = a.body.x - px;
@@ -242,9 +242,10 @@ function techAbility(id: string, mods: PlayerMods): AbilityDef | null {
           const dist = Math.hypot(vx, vz);
           if (dist < 0.05 || dist > range) continue;
           const along = (vx * dx + vz * dz) / dist;
-          if (along < 0.3) continue;
+          if (along < 0.25) continue;
           applyImpulse(a.body, dx * impulse, dz * impulse);
           if (a.kind === 'stench') applyStatus(a, 'auraOff', ctx.time + aura, ctx.emit);
+          if (a.kind === 'rusher') a.rusherChargeUntil = Math.min(a.rusherChargeUntil, ctx.time);
           drainBoss(a, ['stench'], mods);
         }
         return true;
@@ -472,6 +473,9 @@ function spellAbility(node: SpellNodeDef, mods: PlayerMods): AbilityDef | null {
     const row = W.i[rank];
     return auraAbility(node, cost, cd, row.radius, 'ice', false, ['ice'], (a, ctx) => {
       markCold(a, ctx.time + row.cold, ctx.emit);
+      const dur = disableDur(row.slow, isBossAgent(a));
+      markSlow(a, ctx.time + dur, row.mul, ctx.emit);
+      if (a.kind === 'rusher') a.rusherChargeUntil = Math.min(a.rusherChargeUntil, ctx.time);
     });
   }
   if (node.line === 'g') {
@@ -483,15 +487,25 @@ function spellAbility(node: SpellNodeDef, mods: PlayerMods): AbilityDef | null {
       cd,
       cast(ctx) {
         const p = ctx.player;
+        const px = p.body.x;
+        const pz = p.body.z;
         const until = ctx.time + row.brace;
         if (until >= p.weightUntil) {
           p.weightUntil = until;
           p.weightMul = row.mul;
           p.weightResist = row.extra;
         }
+        // Gravity slam pulse: visibly jolts nearby bodies away and stops rushers.
+        for (const a of hitAgents(ctx.crowd, px, pz, row.radius)) {
+          const scale = a.boss ? (W.bossImpulse ?? 0.38) : 1;
+          radialImpulse(a.body, px, pz, row.impulse * (ctx.mods.spellPower || 1) * scale);
+          a.bumpAcc = Math.max(a.bumpAcc, 0.85);
+          if (a.kind === 'rusher') a.rusherChargeUntil = Math.min(a.rusherChargeUntil, ctx.time);
+          weatherTouch(a, ['grav'], ctx.mods);
+        }
         ctx.emit({
           t: 'cast', ability: node.id,
-          x: p.body.x, z: p.body.z, dx: 0, dz: -1, el: 'grav', r: row.radius,
+          x: px, z: pz, dx: 0, dz: -1, el: 'grav', r: row.radius,
         });
         return true;
       },

@@ -254,6 +254,16 @@ export const TUNING = {
      * (≈24.5/s): painful, not instantly fatal. Unbothered (sta_t3c) ×`skills.unbotheredLoudMul`.
      */
     loud: { radius: 1.3, drainPeak: 40, edge: 0.08, stackCap: 1.0, regenMul: 0.5 },
+    /**
+     * 黎生 (Mr. Lai — Rush Boarder): charges straight through the doorway the instant
+     * doors crack open (no boardDelay). Bumps the player back into the car if head-on.
+     */
+    rusher: {
+      chargeDur: 2.6,
+      bumpImpulse: 2.35,
+      bumpCd: 1.1,
+      minSpeedForBump: 1.35,
+    },
   },
 
   /**
@@ -297,29 +307,33 @@ export const TUNING = {
    * STA (was WIS): stamina pool/regen/buffer, auraResist, drain resist. Ult: Iron Stance.
    */
   skills: {
-    pushForce: 0.55,
-    resist: 0.5,
+    pushForce: 0.62,
+    resist: 0.55,
     staminaBase: 100,
-    staminaMax: 55,
-    moveSpeed: 0.4,
+    staminaMax: 65,
+    moveSpeed: 0.46,
     regenBase: 12,
-    staminaRegen: 16,
-    auraResist: 0.65,
-    gapSense: 0.35,
-    frontPush: 0.35,
-    chargeShoveMul: 1.45,
-    clearSpeed: 1.18,
-    blockedDragCut: 0.4,
-    regenNodeBonus: 6,
-    staminaBuffer: 28,
+    staminaRegen: 18,
+    auraResist: 0.68,
+    gapSense: 0.38,
+    frontPush: 0.5,
+    chargeShoveMul: 1.75,
+    clearSpeed: 1.24,
+    blockedDragCut: 0.48,
+    regenNodeBonus: 9,
+    staminaBuffer: 40,
+    /** Hero signature passive (衝勁 Momentum Rush): landing a shove grants brief speed + push burst. */
+    heroRushDur: 1.35,
+    heroRushSpeedMul: 1.18,
+    heroRushDriveMul: 1.25,
     // ---- v0.6.2 Tier 3: counters to special passengers
     /** STR 40 Split: couple link released for N s after a shove hit; pop-apart impulse. */
-    splitDuration: 4,
-    splitImpulse: 1.1,
+    splitDuration: 4.5,
+    splitImpulse: 1.35,
     /** STR 50 Ground Pound (full-charge shove): radial shockwave; luggage owner+case get ×luggageMul. */
-    groundPoundRadius: 1.6,
-    groundPoundImpulse: 2.4,
-    groundPoundLuggageMul: 2.6,
+    groundPoundRadius: 1.85,
+    groundPoundImpulse: 2.85,
+    groundPoundLuggageMul: 2.8,
     /** STR 60 Stand Firm: angry shove impulse × this; stun × this. */
     standFirmMul: 0.15,
     /** STA 60 Unbothered: loudmouth drain × this (≈ −70%). */
@@ -327,20 +341,20 @@ export const TUNING = {
     /** SPD 40 Hurdle: visual hop length (s) when passing through luggage. */
     hurdleHop: 0.32,
     /** Max-speed multiplier while mid-hop. */
-    hurdleHopSpeed: 0.7,
+    hurdleHopSpeed: 0.82,
     /** SPD 50 Leap (active): burst, airtime, cooldown. Passes over squatters + kids. */
-    leapBurst: 3.8,
-    leapDuration: 0.55,
-    leapCd: 6,
+    leapBurst: 4.2,
+    leapDuration: 0.58,
+    leapCd: 5.5,
     /** SPD 60 Thread: lateral reach to the couple link line, and step-aside force. */
-    threadReach: 0.42,
-    threadYield: 3.5,
+    threadReach: 0.45,
+    threadYield: 3.8,
     /** STA 50 Second Wind (active): stamina, cooldown, brat shake-off. */
-    secondWindAmount: 45,
-    secondWindCd: 12,
-    shakeOffRadius: 1.6,
-    shakeOffImpulse: 2.6,
-    shakeOffDaze: 3,
+    secondWindAmount: 50,
+    secondWindCd: 11,
+    shakeOffRadius: 1.8,
+    shakeOffImpulse: 2.9,
+    shakeOffDaze: 3.5,
   },
 
   ult: {
@@ -352,15 +366,15 @@ export const TUNING = {
   },
 
 
-  /** Mage base stats & shared boss multipliers (v0.8). */
+  /** Mage base stats & shared boss multipliers (v0.8 → v0.9 nimble caster identity). */
   mage: {
-    baseMass: 1.1,
-    pushMul: 1.0,
-    speedMul: 1.0,
-    staminaMax: 105,
-    staminaRegen: 15,
-    manaMax: 130,
-    manaRegen: 12,
+    baseMass: 0.98,
+    pushMul: 0.85,
+    speedMul: 1.15,
+    staminaMax: 100,
+    staminaRegen: 14,
+    manaMax: 135,
+    manaRegen: 14,
     /** Mana regen × this inside a loudmouth noise zone. */
     manaNoiseMul: 0.5,
     /** Boss disable (freeze/daze/chill) duration multiplier. */
@@ -401,69 +415,68 @@ export const TUNING = {
    * 凱婷's weather.
    * Each line is the same effect, stronger at the next rank. Mana and cooldown stay put,
    * so the higher rank is always the better cast. Mixes are their own lines.
-   * Wind blows. Ice is a cold patch and people still walk. Gravity is her own weight.
-   * Ice+wind is a cold patch people leave. Ice+gravity slows the patch. They still walk.
+   * Wind blows. Ice chills & slows the patch. Gravity slams a pulse & weighs her down.
+   * Ice+wind is a cold patch people leave. Ice+gravity slows deeply.
    * Wind+gravity is a thinner cone than wind, and the push is harder.
    */
   weather: {
     /** Same cost for every rank of a line. */
-    mana: { w: 18, i: 18, g: 18, iw: 20, ig: 22, wg: 20 },
-    cd: { w: 3.4, i: 3.8, g: 3.8, iw: 4.0, ig: 4.6, wg: 4.0 },
+    mana: { w: 16, i: 16, g: 16, iw: 20, ig: 22, wg: 20 },
+    cd: { w: 2.8, i: 3.3, g: 3.4, iw: 3.8, ig: 4.2, wg: 3.6 },
     /** Cone blow. Ranks 1–4. */
     w: [
-      { range: 2.4, width: 0.95, impulse: 1.7 },
-      { range: 2.75, width: 1.08, impulse: 1.95 },
-      { range: 3.15, width: 1.22, impulse: 2.25 },
-      { range: 3.6, width: 1.4, impulse: 2.6 },
+      { range: 2.6, width: 1.05, impulse: 2.35 },
+      { range: 2.95, width: 1.18, impulse: 2.8 },
+      { range: 3.35, width: 1.32, impulse: 3.3 },
+      { range: 3.85, width: 1.5, impulse: 3.9 },
     ],
-    /** Cold only. Not a hold. */
+    /** Cold + chill slow patch. */
     i: [
-      { radius: 2.05, cold: 2.2 },
-      { radius: 2.35, cold: 2.7 },
-      { radius: 2.7, cold: 3.2 },
-      { radius: 3.15, cold: 3.8 },
+      { radius: 2.2, cold: 2.6, slow: 1.8, mul: 0.5 },
+      { radius: 2.55, cold: 3.1, slow: 2.2, mul: 0.42 },
+      { radius: 2.9, cold: 3.6, slow: 2.6, mul: 0.34 },
+      { radius: 3.35, cold: 4.2, slow: 3.1, mul: 0.26 },
     ],
-    /** Her own weight for a short while. The cast is a buff on her, not a patch. Radius is unused. */
+    /** Gravity anchor: immediate radial gravity thud + heavy stance buff on her. */
     g: [
-      { radius: 1.15, brace: 2.2, mul: 1.25, extra: 0.12 },
-      { radius: 1.28, brace: 2.7, mul: 1.45, extra: 0.18 },
-      { radius: 1.42, brace: 3.2, mul: 1.7, extra: 0.25 },
-      { radius: 1.55, brace: 3.8, mul: 2.0, extra: 0.32 },
+      { radius: 1.65, brace: 2.6, mul: 1.4, extra: 0.2, impulse: 1.85 },
+      { radius: 1.85, brace: 3.1, mul: 1.65, extra: 0.28, impulse: 2.25 },
+      { radius: 2.05, brace: 3.6, mul: 1.9, extra: 0.36, impulse: 2.75 },
+      { radius: 2.25, brace: 4.2, mul: 2.2, extra: 0.45, impulse: 3.3 },
     ],
-    /** A cold patch. People leave it. Not a blow. */
+    /** A cold patch. People leave it. */
     iw: [
-      { radius: 2.05, cold: 2.2, flee: 2.4 },
-      { radius: 2.35, cold: 2.7, flee: 2.9 },
-      { radius: 2.7, cold: 3.2, flee: 3.4 },
-      { radius: 3.05, cold: 3.8, flee: 4.0 },
+      { radius: 2.2, cold: 2.5, flee: 2.7 },
+      { radius: 2.5, cold: 3.0, flee: 3.2 },
+      { radius: 2.85, cold: 3.5, flee: 3.7 },
+      { radius: 3.2, cold: 4.2, flee: 4.3 },
     ],
-    /** People in the patch walk slower. They still walk. */
+    /** People in the patch walk much slower. */
     ig: [
-      { radius: 2.1, cold: 2.2, slow: 1.5, mul: 0.28 },
-      { radius: 2.4, cold: 2.6, slow: 1.9, mul: 0.22 },
-      { radius: 2.75, cold: 3.1, slow: 2.3, mul: 0.18 },
-      { radius: 3.3, cold: 3.6, slow: 2.8, mul: 0.14 },
+      { radius: 2.25, cold: 2.5, slow: 1.9, mul: 0.24 },
+      { radius: 2.55, cold: 2.9, slow: 2.3, mul: 0.19 },
+      { radius: 2.9, cold: 3.4, slow: 2.7, mul: 0.15 },
+      { radius: 3.45, cold: 4.0, slow: 3.2, mul: 0.12 },
     ],
     /**
      * Thinner and shorter than the same rank of wind, and the push is harder.
-     * Wind ranks: 2.4/0.95/1.7, 2.75/1.08/1.95, 3.15/1.22/2.25, 3.6/1.4/2.6.
      */
     wg: [
-      { range: 1.65, width: 0.52, impulse: 2.45 },
-      { range: 1.9, width: 0.58, impulse: 2.8 },
-      { range: 2.15, width: 0.66, impulse: 3.2 },
-      { range: 2.45, width: 0.76, impulse: 3.7 },
+      { range: 1.85, width: 0.58, impulse: 3.0 },
+      { range: 2.1, width: 0.64, impulse: 3.45 },
+      { range: 2.35, width: 0.72, impulse: 3.95 },
+      { range: 2.65, width: 0.82, impulse: 4.5 },
     ],
     /** Extra stubbornness a boss loses just for standing in the weather. Once per cast. */
-    wear: 0.08,
+    wear: 0.09,
     /** Heavy Feet resist. Not the hero's full strength. */
-    resist: 0.22,
+    resist: 0.28,
     /** Cold Air: stench bothers her less. */
-    aura: 0.45,
+    aura: 0.5,
     /** Suitcase catches the breeze a bit more than the person holding it. */
-    caseMul: 1.45,
+    caseMul: 1.55,
     /** Bosses are worn down, not thrown. */
-    bossImpulse: 0.35,
+    bossImpulse: 0.38,
   },
 
   door: {

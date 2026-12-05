@@ -62,8 +62,15 @@ export function update(cs: CrowdState, dt: number, ctx: CrowdCtx): void {
     const statusAnchor = chilled ? 1.5 : 1;
     const walkingSquat = a.kind === 'squat' && !a.planted && !a.boss;
     const rootedSquat = a.kind === 'squat' && a.planted && !a.boss;
+    const rusherDoorOpen = (ctx.doorOpen ?? (ctx.boardingActive ? 1 : 0)) > 0.35;
+    const isRusher = a.kind === 'rusher';
+    if (isRusher) a.rusherHitCd = Math.max(0, a.rusherHitCd - dt);
+    if (isRusher && a.mode === 'boarder' && rusherDoorOpen && a.rusherChargeUntil < 0) {
+      a.rusherChargeUntil = ctx.time + T.rusher.chargeDur;
+    }
+    const rusherCharging = isRusher && a.mode === 'boarder' && a.rusherChargeUntil > ctx.time && !chilled && !dazed;
 
-    if (a.mode === 'boarder' && ctx.boardingActive) {
+    if (a.mode === 'boarder' && (ctx.boardingActive || rusherCharging)) {
       // Funnel through a side doorway (−X → +X), then settle deep in the car.
       // A breeze makes them change their mind and head the other way.
       const fleeing = a.fleeUntil > ctx.time && !a.boss;
@@ -73,16 +80,32 @@ export function update(cs: CrowdState, dt: number, ctx: CrowdCtx): void {
       const dx = wx - b.x;
       const dz = wz - b.z;
       const dist = Math.hypot(dx, dz) || 1e-6;
-      const speed = C.boardSpeed * def.speedMul * Math.min(1, dist / 0.6 + 0.25);
+      const rushBoost = rusherCharging ? 1.15 : 1;
+      const speed = C.boardSpeed * def.speedMul * rushBoost * Math.min(1, dist / 0.6 + 0.25);
       const vdx = (dx / dist) * speed;
       const vdz = (dz / dist) * speed;
-      fx = (vdx - b.vx) * C.boardAccel * m;
-      fz = (vdz - b.vz) * C.boardAccel * m;
+      fx = (vdx - b.vx) * C.boardAccel * (rusherCharging ? 1.45 : 1) * m;
+      fz = (vdz - b.vz) * C.boardAccel * (rusherCharging ? 1.45 : 1) * m;
       const cap = C.boardMaxDrive * def.driveMul * m * ai * statusDrive;
       const fm = Math.hypot(fx, fz);
       if (fm > cap) {
         fx *= cap / fm;
         fz *= cap / fm;
+      }
+      // 黎生 head-on barge: if sprinting into the car and collides with player, knocks player inward.
+      if (rusherCharging && a.rusherHitCd <= 0 && !ctx.angryImmune && b.vx > T.rusher.minSpeedForBump) {
+        const pdx = pl.x - b.x;
+        const pdz = pl.z - b.z;
+        const pd = Math.hypot(pdx, pdz) || 1e-6;
+        if (pd < b.r + pl.r + 0.08 && pdx / pd > 0.15) {
+          const j = T.rusher.bumpImpulse * (1 - ctx.angryResist);
+          const nx = pdx / pd;
+          const nz = pdz / pd;
+          applyImpulse(pl, nx * j, nz * j);
+          a.rusherHitCd = T.rusher.bumpCd;
+          a.bumpAcc = 1;
+          ctx.emit({ t: 'rusherBump', x: pl.x, z: pl.z, dx: nx, dz: nz, power: j });
+        }
       }
       const sp = Math.hypot(b.vx, b.vz);
       a.stuckT = sp < 0.15 ? a.stuckT + dt : 0;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { TUNING } from './sim/tuning';
 import type { Agent } from './sim/CrowdSim';
 import { lookFor, type Look } from './characters';
-import { bossTagTexture, shoutBubbleTexture } from './badges';
+import { bossTagTexture, laiBubbleTexture, shoutBubbleTexture } from './badges';
 import { BOSSES } from './bosses';
 
 /** Shared geometry / materials for the per-agent floor decals (never disposed per passenger). */
@@ -65,6 +65,13 @@ export class Passenger {
     rim: THREE.Mesh;
     rimMat: THREE.MeshBasicMaterial;
     waves: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[];
+    bubble: THREE.Sprite;
+    bubbleMat: THREE.SpriteMaterial;
+  } | null = null;
+  /** 黎生 (Mr. Lai): 「我要返工！」 speech bubble + charging red floor ring. */
+  private rusher: {
+    ring: THREE.Mesh;
+    ringMat: THREE.MeshBasicMaterial;
     bubble: THREE.Sprite;
     bubbleMat: THREE.SpriteMaterial;
   } | null = null;
@@ -134,6 +141,20 @@ export class Passenger {
       this.mesh.add(bubble);
       this.loud = { rim, rimMat, waves, bubble, bubbleMat };
     }
+    if (agent.kind === 'rusher') {
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0xe53935, transparent: true, opacity: 0.65, depthWrite: false, side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(G.bossRing, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.04;
+      ring.renderOrder = 3;
+      this.mesh.add(ring);
+      const bubbleMat = new THREE.SpriteMaterial({ map: laiBubbleTexture(), transparent: true, depthWrite: false, depthTest: false });
+      const bubble = new THREE.Sprite(bubbleMat);
+      bubble.center.set(0.35, 0);
+      bubble.renderOrder = 8;
+      this.mesh.add(bubble);
+      this.rusher = { ring, ringMat, bubble, bubbleMat };
+    }
     if (agent.kind === 'family' && !agent.isKid) {
       const disc = new THREE.Mesh(G.disc, M.familyDisc);
       disc.rotation.x = -Math.PI / 2;
@@ -143,7 +164,7 @@ export class Passenger {
     if (agent.caseBody) this.caseAnchor = new THREE.Object3D();
     if (agent.boss) this.buildBoss();
     // Boarders walk in (+Z); riders face random-ish.
-    this.yaw = agent.seatYaw ?? (agent.mode === 'boarder' ? 0 : Math.random() * Math.PI * 2);
+    this.yaw = agent.seatYaw ?? (agent.mode === 'boarder' ? (agent.kind === 'rusher' ? Math.PI / 2 : 0) : Math.random() * Math.PI * 2);
     if (agent.seatYaw !== null) this.faceYaw = agent.seatYaw;
     this.update(1, 0, 0);
   }
@@ -318,6 +339,26 @@ export class Passenger {
       }
     }
 
+    if (this.rusher) {
+      const R = this.rusher;
+      const now = this.agentTime(time);
+      const charging = a.mode === 'boarder' && (a.rusherChargeUntil < 0 || a.rusherChargeUntil > now);
+      R.ring.visible = charging;
+      if (charging) {
+        const pulse = 1 + 0.16 * Math.sin(time * 16 + a.id);
+        R.ring.scale.setScalar(pulse);
+        R.ringMat.opacity = 0.45 + 0.35 * Math.abs(Math.sin(time * 12));
+      }
+      // 「我要返工！」 floats prominently while charging through the door, then fades once settled.
+      const showBubble = charging || a.age < 3.6;
+      R.bubble.visible = showBubble;
+      if (showBubble) {
+        const s = 0.72 + 0.07 * Math.sin(time * 14 + a.id);
+        R.bubble.scale.set(s, s * (168 / 384), 1);
+        R.bubble.position.set(0, 1.88 + 0.05 * Math.sin(time * 10), 0);
+      }
+    }
+
     if (this.boss && a.boss) {
       const B = this.boss;
       const st = a.boss;
@@ -378,6 +419,10 @@ export class Passenger {
       this.loud.rimMat.dispose();
       for (const w of this.loud.waves) w.mat.dispose();
       this.loud.bubbleMat.dispose();
+    }
+    if (this.rusher) {
+      this.rusher.ringMat.dispose();
+      this.rusher.bubbleMat.dispose();
     }
   }
 }

@@ -89,7 +89,7 @@ export const ITEMS: ItemDef[] = [
   { id: 'D2', slot: 'gadget', price: [150, 250, 450], req: [21, 40, 60], shape: ['O1', 'I2', 'U5'], nameEn: 'Exo-Brace', nameZh: '外骨骼', blurbEn: 'Heavier. Angry shoves barely move you.', blurbZh: '重身。嬲人推你都唔郁。' },
   { id: 'D3', slot: 'gadget', price: [150, 250, 450], req: [15, 40, 60], shape: ['O1', 'I2', 'Z4'], active: true, nameEn: 'Decoy Drone', nameZh: '誘餌無人機', blurbEn: 'Brats chase the drone.', blurbZh: '衰仔追住無人機。' },
   { id: 'D4', slot: 'gadget', price: [150, 250, 450], req: [12, 40, 60], shape: ['O1', 'I2', 'L4'], active: true, nameEn: 'Cartoon Tablet', nameZh: '卡通平板', blurbEn: 'Nearby family stops to watch.', blurbZh: '附近家庭停低睇。' },
-  { id: 'D5', slot: 'gadget', price: [150, 250, 450], req: [9, 40, 60], shape: ['O1', 'I2', 'S4'], active: true, nameEn: 'Turbo Fan', nameZh: '手提風扇', blurbEn: 'Gust clears a lane and blows stench away.', blurbZh: '一陣風開路，吹走臭味。' },
+  { id: 'D5', slot: 'gadget', price: [150, 250, 450], req: [0, 40, 60], shape: ['O1', 'I2', 'S4'], active: true, nameEn: 'Turbo Fan', nameZh: '手提風扇', blurbEn: 'Gust clears a lane and blows stench away.', blurbZh: '一陣風開路，吹走臭味。' },
   { id: 'C1', slot: 'core', price: [900, 600, 900], req: [70, 80, 90], shape: ['I2', 'L4', 'U5'], nameEn: 'Mech Arms', nameZh: '機械臂', blurbEn: 'Iron Bull charge.', blurbZh: '鐵牛撞門。' },
   { id: 'C2', slot: 'core', price: [900, 600, 900], req: [70, 80, 90], shape: ['I2', 'L4', 'U5'], nameEn: 'Jet Pack', nameZh: '噴射背包', blurbEn: 'Slip-off dash.', blurbZh: '閃身落車。' },
   { id: 'C3', slot: 'core', price: [900, 600, 900], req: [70, 80, 90], shape: ['I2', 'L4', 'U5'], nameEn: 'Force Field', nameZh: '力場護盾', blurbEn: 'Iron stance.', blurbZh: '鐵馬企穩。' },
@@ -175,10 +175,10 @@ export function cellsFor(id: ItemId, tier: Tier, rot: Rot): Cell[] {
   return shapeCells(code, rot);
 }
 
-/** 3★ coin payout for a level. Boss levels ×2. L100 is 300. */
+/** 3★ coin payout for a level. Early L1–10 boosted so Gear L buys upgrades fast. Boss levels ×2. L100 is 300. */
 export function firstClearCoins(levelId: number): number {
   if (levelId === 100) return 300;
-  const base = 10 + levelId;
+  const base = levelId <= 10 ? 28 + levelId * 2 : 10 + levelId;
   if (levelId >= 20 && levelId <= 90 && levelId % 10 === 0) return base * 2;
   return base;
 }
@@ -219,18 +219,20 @@ export function coinsEarned(
 }
 
 /**
- * Sum of owned tiers. When `starterGranted`, Hydraulic Gloves G1 tier 1 is a gift
- * (the first 100 is not charged). G1 → 2 and every other piece still cost their prices.
+ * Sum of owned tiers. When `starterGranted`, Hydraulic Gloves G1 tier 1 and Turbo Fan D5 tier 1
+ * are gifted (not charged). Higher tiers and every other piece still cost their prices.
  */
 export function itemSpend(items: TechProgress['items'], starterGranted = false): number {
   let n = 0;
-  const waiveStarter = starterGranted && (items.G1 ?? 0) >= 1;
+  const waiveG1 = starterGranted && (items.G1 ?? 0) >= 1;
+  const waiveD5 = starterGranted && (items.D5 ?? 0) >= 1;
   for (const [id, tier] of Object.entries(items)) {
     const def = itemDef(id);
     if (!def || def.slot === 'consumable') continue;
     const t = Math.max(0, Math.min(def.price.length, tier));
     for (let i = 0; i < t; i++) {
-      if (waiveStarter && id === 'G1' && i === 0) continue;
+      if (waiveG1 && id === 'G1' && i === 0) continue;
+      if (waiveD5 && id === 'D5' && i === 0) continue;
       n += def.price[i];
     }
   }
@@ -252,15 +254,16 @@ export function coinBalance(save: Pick<SaveData, 'tech' | 'progress' | 'characte
 }
 
 /**
- * Fresh Gear L: gifted G1, nothing else owned, no clears, and no coins.
- * The menu shows a starter chip; the workshop explains the gloves instead of a lock wall.
+ * Fresh Gear L: gifted G1 + D5, nothing else owned, no clears, and no coins.
+ * The menu shows a starter chip; the workshop explains the starter kit instead of a lock wall.
  */
 export function gearStarterFace(save: Pick<SaveData, 'tech' | 'progress' | 'character'>): boolean {
   const tech = save.tech;
   if (!tech?.starterGranted || (tech.items.G1 ?? 0) !== 1) return false;
   if (progressOf(save as SaveData, 'tech').cleared.length > 0) return false;
   for (const [id, tier] of Object.entries(tech.items)) {
-    if (tier > 0 && id !== 'G1') return false;
+    if (tier > 0 && id !== 'G1' && id !== 'D5') return false;
+    if (id === 'D5' && tier > 1) return false;
   }
   for (const n of Object.values(tech.stock)) if ((n | 0) > 0) return false;
   return coinBalance(save) <= 0;
@@ -308,40 +311,49 @@ function bagIsEmpty(tech: TechProgress): boolean {
   return emptyItems && noPlace && noStock && (tech.consumableSpend | 0) <= 0 && tech.gridTier === 0;
 }
 
-/** Own G1 and wear it on the active set. Never drop other worn pieces. */
+/** Own G1 + D5 and wear them on the active set. Never drop other worn pieces. */
 function placeStarterGloves(tech: TechProgress): void {
-  const have = tech.items.G1 ?? 0;
-  if (have < 1) tech.items.G1 = 1;
+  if ((tech.items.G1 ?? 0) < 1) tech.items.G1 = 1;
+  if ((tech.items.D5 ?? 0) < 1) tech.items.D5 = 1;
   if (!tech.sets[tech.activeSet]) tech.sets[tech.activeSet] = { placements: [] };
   const set = tech.sets[tech.activeSet];
-  // Already wearing any gloves → leave the bag alone.
-  if (set.placements.some((p) => itemDef(p.id)?.slot === 'gloves')) return;
   const owned = tech.items;
   const stock = tech.stock;
-  const tryPlace = (x: number, y: number): boolean => {
-    const p: Placement = { id: 'G1', tier: 1, x, y, rot: 0 };
-    if (!placeCheck(set.placements, tech.gridTier, owned, stock, p).ok) return false;
-    set.placements.push(p);
-    return true;
-  };
-  if (tryPlace(0, 0)) return;
-  const { cols, rows } = gridOf(tech.gridTier);
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      if (tryPlace(x, y)) return;
+  const placeFirstFree = (id: ItemId, preferX: number, preferY: number) => {
+    const tryAt = (x: number, y: number): boolean => {
+      const p: Placement = { id, tier: 1, x, y, rot: 0 };
+      if (!placeCheck(set.placements, tech.gridTier, owned, stock, p).ok) return false;
+      set.placements.push(p);
+      return true;
+    };
+    if (tryAt(preferX, preferY)) return;
+    const { cols, rows } = gridOf(tech.gridTier);
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        if (tryAt(x, y)) return;
+      }
     }
+  };
+  // Already wearing any gloves → leave gloves alone.
+  if (!set.placements.some((p) => itemDef(p.id)?.slot === 'gloves')) {
+    placeFirstFree('G1', 0, 0);
   }
-  // Bag packed with no free cell: replace nothing; own G1 so the workshop still shows it.
+  // Equip starter Turbo Fan if no active gadget is packed yet.
+  if (!set.placements.some((p) => itemDef(p.id)?.active)) {
+    placeFirstFree('D5', 1, 0);
+  }
 }
 
 /**
- * Ensure Gear L can shove: Hydraulic Gloves G1 owned + worn on the active bag.
- * Idempotent. Restores gloves after a reconcile wipe or a stale `starterGranted`
- * flag that never actually equipped them. Does not strip other worn pieces.
+ * Ensure Gear L has his starter kit: Hydraulic Gloves G1 + Turbo Fan D5 owned & worn.
+ * Idempotent. Restores gloves/fan after a reconcile wipe or a stale `starterGranted`
+ * flag. Does not strip other worn pieces.
  */
 export function grantTechStarterIfNeeded(tech: TechProgress): boolean {
-  const gloved = resolveKit(tech).extras.techGloves === true;
-  if (gloved) {
+  const kit = resolveKit(tech);
+  const gloved = kit.extras.techGloves === true;
+  const hasFanOrOwned = (tech.items.D5 ?? 0) >= 1;
+  if (gloved && hasFanOrOwned) {
     if (tech.starterGranted) return false;
     tech.starterGranted = true;
     return true;
@@ -1142,13 +1154,13 @@ export function techKitSelfTest(): string[] {
   eq('rot S4', rotationsOf('S4').length === 2, String(rotationsOf('S4').length));
   eq('rot Z4', rotationsOf('Z4').length === 2, String(rotationsOf('Z4').length));
   eq('rot X5', rotationsOf('X5').length === 1, String(rotationsOf('X5').length));
-  eq('L1 coins', firstClearCoins(1) === 11);
+  eq('L1 coins', firstClearCoins(1) === 30);
   eq('L20 coins', firstClearCoins(20) === 60);
   eq('L100 coins', firstClearCoins(100) === 300);
   const earned1 = coinsEarned([1], {}, { '1': 1 });
   const earned3 = coinsEarned([1], {}, { '1': 3 });
-  eq('1★ coins', earned1.total === Math.floor(11 / 3), String(earned1.total));
-  eq('3★ coins', earned3.total === 11, String(earned3.total));
+  eq('1★ coins', earned1.total === Math.floor(30 / 3), String(earned1.total));
+  eq('3★ coins', earned3.total === 30, String(earned3.total));
   eq('star scale', coinsForStars(20, 2) === Math.floor(60 * 2 / 3), String(coinsForStars(20, 2)));
   const owned = { S1: 1 as const, G1: 1 as const, S3: 1 as const, D3: 1 as const, D4: 1 as const, D5: 1 as const, S2: 1 as const };
   const overlap = placeCheck(

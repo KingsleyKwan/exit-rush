@@ -492,10 +492,10 @@ export class TrainScene {
       s.fillStyle = '#ffffff';
       s.textBaseline = 'middle';
       s.textAlign = 'left';
-      // Calm JR-style Japanese line (parody station name)
-      s.font = `600 28px ${CJK_FALLBACK}`;
+      // Hong City Rail bilingual platform sign header
+      s.font = `700 26px ${CJK_FALLBACK}`;
       s.globalAlpha = 0.85;
-      s.fillText(`まもなく、${level.stationZh}です。お出口は左側です。`, 48, 48);
+      s.fillText('香城鐵路 · HONG CITY RAIL · 請先落後上', 48, 48);
       s.globalAlpha = 1;
       s.font = `900 84px ${font}, ${CJK_FALLBACK}`;
       s.fillText(level.stationZh, 48, 118);

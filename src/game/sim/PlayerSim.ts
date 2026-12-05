@@ -86,6 +86,8 @@ export class PlayerSim {
   consumables: string[] = [];
   espressoUntil = 0;
   mintUntil = 0;
+  /** Hero signature passive: landing a shove triggers Momentum Rush (衝勁) speed + push burst. */
+  rushUntil = 0;
 
   constructor(mods: SkillModifiers) {
     const P = TUNING.player;
@@ -108,6 +110,9 @@ export class PlayerSim {
     this.consumables = [...(pm.techConsumables ?? [])];
   }
 
+  isRushing(now: number): boolean {
+    return now < this.rushUntil;
+  }
   isCharging(now: number): boolean {
     return now < this.chargeUntil;
   }
@@ -185,6 +190,7 @@ export class PlayerSim {
       this.hopStart = now;
       this.hopUntil = now + TUNING.skills.hurdleHop;
       this.stats.hops++;
+      emit({ t: 'skillFx', kind: 'hurdle', x: b.x, z: b.z });
     }
 
     if (now >= this.weightUntil) {
@@ -238,7 +244,9 @@ export class PlayerSim {
     const clear = b.contacts === 0 && b.pressure < 0.002;
     const pm = this.mods as SkillModifiers & Partial<PlayerMods>;
     const charSpeed = pm.speedMul ?? 1;
+    const rushing = this.isRushing(now);
     let maxV = P.maxSpeed * this.mods.moveSpeed * charSpeed * (clear ? this.mods.clearSpeed : 1) * (1 - slow) * (1 - this.drag);
+    if (rushing) maxV *= TUNING.skills.heroRushSpeedMul;
     if (charging) maxV *= 1.3;
     if (dashing) maxV *= U.spd.speedMul * (this.blinkSpeedMul > 1 ? this.blinkSpeedMul / U.spd.speedMul : 1);
     // Burning Urgency: last 5 s of door timer — set by Sim via flag on player.
@@ -260,6 +268,7 @@ export class PlayerSim {
       fz = -b.vz * P.brake * mass;
     }
     let cap = P.maxDrive * this.mods.pushForce * (pm.pushMul ?? 1) * mass;
+    if (rushing) cap *= TUNING.skills.heroRushDriveMul;
     if (charging) cap *= U.str.driveMul;
     if (this.winded) cap *= St.windedDriveMul;
     const fm = Math.hypot(fx, fz);
@@ -386,7 +395,7 @@ export class PlayerSim {
       this.shoveCharge = Math.min(1, this.shoveCharge + dt / S.chargeTime);
       this.shoveWasHeld = true;
     } else if (this.shoveWasHeld) {
-      this.tryShove(0.45 + 0.55 * this.shoveCharge, world, crowd, emit);
+      this.tryShove(0.45 + 0.55 * this.shoveCharge, now, world, crowd, emit);
       this.shoveCharge = 0;
       this.shoveWasHeld = false;
     } else {
@@ -444,7 +453,7 @@ export class PlayerSim {
     return all ? fam / all : 0;
   }
 
-  private tryShove(power: number, world: World, crowd: CrowdSim, emit: Emit): boolean {
+  private tryShove(power: number, now: number, world: World, crowd: CrowdSim, emit: Emit): boolean {
     const S = TUNING.player.shove;
     if (this.shoveCd > 0) return false;
     const cost = S.minCost + (S.maxCost - S.minCost) * power;
@@ -455,8 +464,8 @@ export class PlayerSim {
     const dx = this.faceX;
     const dz = this.faceZ;
     applyImpulse(b, dx * S.lunge * power * b.mass, dz * S.lunge * power * b.mass);
-    const chargeMul =
-      this.mods.hasChargedShove && power > 0.85 ? this.mods.chargeShoveMul : 1;
+    const charged = this.mods.hasChargedShove && power > 0.85;
+    const chargeMul = charged ? this.mods.chargeShoveMul : 1;
     const cone = TUNING.player.shove.coneCos;
     const near = world.query(b.x, b.z, S.range, this.tmp);
     let hits = 0;
@@ -491,13 +500,26 @@ export class PlayerSim {
       if (ag) {
         ag.bumpAcc = Math.max(ag.bumpAcc, 0.6 + power * 0.4);
         crowd.annoy(ag);
+        if (ag.kind === 'rusher') ag.rusherChargeUntil = Math.min(ag.rusherChargeUntil, now);
         if (ag.boss) crowd.hitBoss(ag, power * this.mods.pushForce * chargeMul * typeMul);
         // STR 40 Split: break the couple's hand-hold.
-        if (this.mods.splitCouples && ag.partner && crowd.splitCouple(ag)) this.stats.splits++;
+        if (this.mods.splitCouples && ag.partner && crowd.splitCouple(ag)) {
+          this.stats.splits++;
+          emit({ t: 'skillFx', kind: 'split', x: o.x, z: o.z });
+        }
         emit({ t: 'shoveHit', x: o.x, z: o.z, power, agentId: ag.id });
       }
     }
-    // STR T3b Ground Pound: full-charge adds a small radial shockwave.
+    // Hero signature passive (衝勁 Momentum Rush): landing a shove gives a punchy burst of speed & drive.
+    const pmWho = this.mods as { characterId?: string };
+    if (hits > 0 && (!pmWho.characterId || pmWho.characterId === 'hero')) {
+      this.rushUntil = Math.max(this.rushUntil, now + TUNING.skills.heroRushDur);
+      emit({ t: 'skillFx', kind: 'rush', x: b.x, z: b.z, dx, dz });
+    }
+    if (charged) {
+      emit({ t: 'skillFx', kind: 'chargedShove', x: b.x, z: b.z, dx, dz });
+    }
+    // STR T3b Ground Pound: full-charge adds a dramatic radial shockwave.
     if (this.mods.hasGroundPound && power > 0.95) {
       const K = TUNING.skills;
       const pmGp = this.mods as SkillModifiers & Partial<PlayerMods>;
@@ -512,7 +534,10 @@ export class PlayerSim {
         // Heavy luggage (owner + suitcase) gets a proportionally bigger kick so it actually moves.
         const J = K.groundPoundImpulse * fall * (o.passTag & PASS_LUGGAGE ? gpLug : 1);
         applyImpulse(o, (rx / d) * J, (rz / d) * J);
+        const ag = crowd.byBody.get(o.id);
+        if (ag) ag.bumpAcc = 1;
       }
+      emit({ t: 'skillFx', kind: 'groundPound', x: b.x, z: b.z, r: gpR });
     }
     emit({ t: 'shove', x: b.x, z: b.z, dx, dz, power, hits });
     return true;
@@ -539,6 +564,7 @@ export class PlayerSim {
         if (ag) {
           ag.bumpAcc = 1;
           if (ag.windup >= 0) ag.windup = -1;
+          if (ag.kind === 'rusher') ag.rusherChargeUntil = Math.min(ag.rusherChargeUntil, now);
         }
       }
     } else if (kind === 'spd') {
@@ -581,7 +607,7 @@ export class PlayerSim {
   }
 
   /** SPD 50 飛身 Leap (active): short burst; airborne over squatters + family kids. */
-  tryLeap(now: number): boolean {
+  tryLeap(now: number, emit?: Emit): boolean {
     if (!this.mods.hasLeap || this.activeCd.leap > 0) return false;
     const K = TUNING.skills;
     const pmLeap = this.mods as SkillModifiers & Partial<PlayerMods>;
@@ -603,17 +629,19 @@ export class PlayerSim {
     this.body.vx = dx * K.leapBurst;
     this.body.vz = dz * K.leapBurst;
     this.stats.leaps++;
+    emit?.({ t: 'skillFx', kind: 'leap', x: this.body.x, z: this.body.z, dx, dz });
     return true;
   }
 
   /** STA 50 回魂 Second Wind (active): stamina burst + knock nearby brats away (dazed). */
-  trySecondWind(crowd?: CrowdSim): boolean {
+  trySecondWind(crowd?: CrowdSim, emit?: Emit): boolean {
     if (!this.mods.hasSecondWind || this.activeCd.wind > 0) return false;
     const K = TUNING.skills;
     this.activeCd.wind = K.secondWindCd;
     this.winded = false;
     this.stamina = Math.min(this.staminaMax, this.stamina + K.secondWindAmount);
     if (crowd) this.stats.shakeOffs += crowd.shakeOffBrats(this.body.x, this.body.z);
+    emit?.({ t: 'skillFx', kind: 'secondWind', x: this.body.x, z: this.body.z });
     return true;
   }
 

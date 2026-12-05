@@ -44,7 +44,9 @@ export function spawnInitial(cs: CrowdState, level: LevelDef, openBays: readonly
   const queued: PassengerKind[] = [];
   let planned = 0;
   while (people + planned < n && guard++ < n * 4) {
-    const kind = pickKind(level.mix, cs.rng);
+    let kind = pickKind(level.mix, cs.rng);
+    // 黎生 (rusher) always waits at the front of the platform door to charge IN, never starts inside as a rider.
+    if (kind === 'rusher') kind = 'normal';
     queued.push(kind);
     planned += kind === 'family' ? 3 : kind === 'couple' ? 2 : 1;
   }
@@ -173,6 +175,21 @@ export function spawnInitial(cs: CrowdState, level: LevelDef, openBays: readonly
     }
   }
   if (level.boss?.length) spawnBosses(cs, level.boss, openBays, level.boss.length > 1);
+  // 黎生 (Mr. Lai): stands dead-center right outside the open door, ready to sprint in the instant doors crack open.
+  const rusherWeight = level.mix.rusher ?? 0;
+  const rusherCount = level.introKind === 'rusher' ? Math.max(2, Math.min(openBays.length, 3)) : rusherWeight > 0 ? Math.min(openBays.length, rusherWeight >= 4 ? 2 : 1) : 0;
+  const wallX = -TUNING.car.halfWidth;
+  for (let ri = 0; ri < rusherCount; ri++) {
+    const bay = openBays[ri % openBays.length] ?? 0;
+    const rx = wallX - 0.48 - ri * 0.14;
+    const rz = bay + (cs.rng() - 0.5) * 0.28;
+    const made = spawnGroup(cs, 'rusher', rx, rz, 'boarder', 0.25);
+    for (const a of made) {
+      a.goalX = 0.65 + cs.rng() * 0.85;
+      a.goalZ = bay + (cs.rng() - 0.5) * 1.1;
+      a.doorX = bay;
+    }
+  }
   // Boarders waiting on the platform beyond the left wall.
   const C = TUNING.crowd;
   cs.boardBudget = Math.round(C.boardBudgetBase + level.pressure * C.boardBudgetPerPressure);

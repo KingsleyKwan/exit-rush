@@ -4,8 +4,8 @@ import { pickCourtesy } from '../game/courtesy';
 import { INTROS, type IntroKind } from '../game/intros';
 import { playableLevels } from '../game/levels';
 import { modifiersFromSkills } from '../game/SkillTree';
-import { progressOf } from '../game/storage';
-import { formatClearTime } from '../game/stars';
+import { progressOf, sumStarsOfProgress } from '../game/storage';
+import { formatClearTime, starSpMeter } from '../game/stars';
 import { getLocalTop10 } from '../game/leaderboard';
 import { gameCenterAvailable, showOnlineLeaderboard } from '../native/gameCenter';
 import { CHARACTERS } from '../game/charactersDef';
@@ -14,7 +14,6 @@ import { itemDef, previewCoins } from '../game/techKit';
 import { linesFor, lineColor } from '../game/lines';
 import { icon, itemIcon, langIcon } from './icons';
 import { el, iconBtn, langBtn, qualityLabel, stationName, loadoutStrip, wireLoadoutStrip } from './uiShared';
-import { stationReading } from '../game/stations';
 import { charPortraitUrl } from '../game/charPortraits';
 
 
@@ -74,12 +73,12 @@ function techActions(game: Game, dict: ReturnType<typeof t>): string {
 export function renderArrival(game: Game): HTMLElement {
   const lv = game.level!;
   const name = stationName(lv);
-  const ja = fmt(t().trainCallJa, { station: stationReading(lv.stationEn) });
+  const zh = fmt(t().trainCallJa, { station: lv.stationZh });
   const en = fmt(t().trainCallEn, { station: lv.stationEn });
   return el(`
     <div class="arrival-banner" role="status">
       <b>${name}</b>
-      <p lang="ja">${ja}</p>
+      <p lang="zh-HK">${zh}</p>
       <p class="arrival-en" lang="en">${en}</p>
     </div>
   `);
@@ -152,6 +151,7 @@ export function renderPlayHud(game: Game): HTMLElement {
         ${game.activeTip ? `<div class="tip-chip tip-under-meters" id="tip-chip">${icon(`kind_${game.activeTip}`, 'xs')}<span>${dict.tipChip}: ${getLang() === 'en' ? (INTROS[game.activeTip as IntroKind]?.tipEn ?? '') : (INTROS[game.activeTip as IntroKind]?.tipZh ?? '')}</span></div>` : ''}
         ${game.teachTip ? `<div class="tip-chip tip-under-meters teach-chip" id="teach-chip">${icon(teachIcon(game.teachTip), 'xs')}<span>${dict.tipChip}: ${teachCopy(game.teachTip, dict)}</span></div>` : ''}
       </div>
+      <div class="skill-callout" id="m-callout" aria-live="polite"></div>
       <div class="drag-hint ${game.showFtueGhost ? 'ftue-ghost' : ''}" aria-hidden="true">
         ${game.showFtueGhost ? `<span class="ghost-hand"></span><span class="ghost-exit">${icon('door')}</span><span class="ghost-label" id="ghost-label">${dict.hintDragGreen}</span>` : icon('drag')}
       </div>
@@ -302,6 +302,17 @@ export function updatePlayHud(root: HTMLElement, game: Game): void {
     b.classList.toggle('cooling', game.ultCooldown(k) > 0);
   });
   root.querySelector('.drag-hint')?.classList.toggle('gone', !game.showFtueGhost && (game.doorProgress() > 0.05 || (game.sim?.time ?? 0) > 4));
+  const call = q('#m-callout');
+  if (call) {
+    const active = game.skillCallout && game.clock < game.skillCallout.until ? game.skillCallout : null;
+    if (active) {
+      if (call.textContent !== active.text) call.textContent = active.text;
+      call.style.setProperty('--callout-acc', active.color);
+      call.classList.add('on');
+    } else {
+      call.classList.remove('on');
+    }
+  }
 }
 
 /** Round icon button with a tiny caption (pause / end overlays). */
@@ -344,7 +355,7 @@ export function renderPause(game: Game): HTMLElement {
   `);
   p.querySelector('#btn-resume')?.addEventListener('click', () => game.resume());
   p.querySelector('#btn-restart')?.addEventListener('click', () => {
-    if (game.level) game.startLevel(game.level.id);
+    if (game.level) game.transitionToLevel(game.level.id);
   });
   return p;
 }
@@ -385,7 +396,7 @@ export function renderEnd(game: Game, win: boolean): HTMLElement {
   wireLoadoutStrip(p, game);
   p.querySelectorAll('#btn-retry').forEach((b) =>
     b.addEventListener('click', () => {
-      if (game.level) game.startLevel(game.level.id);
+      if (game.level) game.transitionToLevel(game.level.id);
     }),
   );
   p.querySelector('#btn-next')?.addEventListener('click', () => {
@@ -393,7 +404,7 @@ export function renderEnd(game: Game, win: boolean): HTMLElement {
     const list = playableLevels();
     const idx = list.findIndex((l) => l.id === game.level!.id);
     const next = list[idx + 1];
-    if (next) game.startLevel(next.id);
+    if (next) game.transitionToLevel(next.id);
   });
   p.querySelector('#btn-lb')?.addEventListener('click', () => {
     const host = p.querySelector('#lb-host');
@@ -438,11 +449,16 @@ function teachCopy(tip: NonNullable<Game['teachTip']>, dict: ReturnType<typeof t
   return dict.tipShoveHold;
 }
 
-/** Star-SP howto line on the win card (tech hidden). */
+/** Star-SP meter on the win card (tech hidden). */
 function skillProgressLine(game: Game): string {
   if (game.save.character === 'tech') return '';
   const dict = t();
-  return `<p class="howto sp-drip-end">${dict.skillFromStars}</p>`;
+  const m = starSpMeter(sumStarsOfProgress(progressOf(game.save)));
+  const pct = Math.min(100, Math.round((m.into / Math.max(1, m.step)) * 100));
+  return `<div class="sp-meter-box" aria-live="polite">
+    <div class="sp-meter-head"><span>${icon('star', 'xs')} ${fmt(dict.spNextMeter, { into: m.into, step: m.step, left: m.remaining })}</span><b>${pct}%</b></div>
+    <div class="sp-meter-track"><i style="width:${pct}%"></i></div>
+  </div>`;
 }
 
 function starGlyphs(n: number): string {

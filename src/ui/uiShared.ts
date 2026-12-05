@@ -22,10 +22,43 @@ export function el(html: string): HTMLElement {
 export const asset = (f: string): string => publicUrl(f);
 
 export type PortraitKind = 'hero' | PassengerKind;
-export const PORTRAITS: PortraitKind[] = ['hero', 'normal', 'stench', 'family', 'brat', 'couple', 'angry', 'luggage', 'squat', 'loud'];
+export const PORTRAITS: PortraitKind[] = ['hero', 'normal', 'rusher', 'stench', 'family', 'brat', 'couple', 'angry', 'luggage', 'squat', 'loud'];
+
+const RUSHER_PORTRAIT_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+    <defs>
+      <radialGradient id="bg" cx="50%" cy="45%" r="60%">
+        <stop offset="0%" stop-color="#2c4a7c"/>
+        <stop offset="100%" stop-color="#111a2b"/>
+      </radialGradient>
+    </defs>
+    <rect width="120" height="120" rx="14" fill="url(#bg)"/>
+    <g stroke="#ef5350" stroke-width="3" stroke-linecap="round" opacity=".55">
+      <line x1="8" y1="26" x2="28" y2="26"/><line x1="4" y1="42" x2="22" y2="42"/><line x1="10" y1="82" x2="26" y2="82"/>
+      <line x1="94" y1="22" x2="112" y2="22"/><line x1="98" y1="38" x2="115" y2="38"/>
+    </g>
+    <path d="M24 120v-18c0-18 14-28 36-28s36 10 36 28v18z" fill="#1b2b4a"/>
+    <polygon points="48,74 60,104 72,74" fill="#ffffff"/>
+    <polygon points="56,76 64,76 66,112 60,118 54,112" fill="#d32f2f"/>
+    <circle cx="60" cy="48" r="24" fill="#f2c6a0"/>
+    <path d="M35 44c2-18 14-26 26-26 14 0 24 8 25 26-5-7-12-10-25-10-12 0-20 3-26 10z" fill="#1c1c22"/>
+    <rect x="42" y="42" width="14" height="10" rx="2.5" fill="#d8f1ff" stroke="#16181e" stroke-width="2.6"/>
+    <rect x="64" y="42" width="14" height="10" rx="2.5" fill="#d8f1ff" stroke="#16181e" stroke-width="2.6"/>
+    <line x1="56" y1="46" x2="64" y2="46" stroke="#16181e" stroke-width="2.6"/>
+    <circle cx="49" cy="47" r="2.2" fill="#16181e"/><circle cx="71" cy="47" r="2.2" fill="#16181e"/>
+    <path d="M43 38l11 3M77 38l-11 3" stroke="#1c1c22" stroke-width="2.8" stroke-linecap="round"/>
+    <ellipse cx="60" cy="60" rx="6" ry="4.5" fill="#b71c1c"/>
+    <rect x="78" y="88" width="28" height="20" rx="3.5" fill="#4e342e" stroke="#2c1d18" stroke-width="2"/>
+    <rect x="88" y="83" width="8" height="5" rx="1.5" fill="none" stroke="#2c1d18" stroke-width="2.2"/>
+    <rect x="90" y="96" width="4" height="4" rx="1" fill="#ffd54f"/>
+  </svg>`,
+)}`;
 
 /** Character portrait cropped from the concept sheet (public/art/portraits.webp). */
 export function portrait(kind: PortraitKind, cls = ''): string {
+  if (kind === 'rusher') {
+    return `<span class="portrait portrait-one ${cls}" aria-hidden="true" style="background-image:url('${RUSHER_PORTRAIT_SVG}')"></span>`;
+  }
   // Squat and loud were never on the 8-frame strip. Their busts are separate files
   // so the strip's 800% crop math stays put.
   if (kind === 'squat' || kind === 'loud') {

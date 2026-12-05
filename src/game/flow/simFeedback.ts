@@ -17,10 +17,12 @@ import {
   sellItem,
   isItemId,
   trialTech,
+  itemDef,
   type ItemId,
   type Placement,
   type Tier,
 } from '../techKit';
+import { spellById } from '../SpellTree';
 import { setLang, getLang, t, fmt } from '../../i18n';
 import { TUNING } from '../sim/tuning';
 import type { SimEvent, UltKind } from '../sim/events';
@@ -140,7 +142,7 @@ export function tryUltimate(g: Game, kind: UltKind): void {
 export function tryLeap(g: Game): void {
   if (g.screen !== 'playing' || !g.sim || g.sim.ambient) return;
   if (g.sim.tryLeap()) {
-    g.audio.dash();
+    g.flushSimEvents();
     g.hooks.onState();
   }
 }
@@ -148,17 +150,12 @@ export function tryLeap(g: Game): void {
 export function trySecondWind(g: Game): void {
   if (g.screen !== 'playing' || !g.sim || g.sim.ambient) return;
   if (g.sim.trySecondWind()) {
-    const b = g.sim.player.body;
-    // Stamina bloom — green, not the gold Iron Stance ring.
-    g.effects.puff(b.x, 0.9, b.z, 16, 0x81c784, 2.0, 1.3, 0.55, 1.4, -1.5);
-    g.effects.puff(b.x, 0.5, b.z, 10, 0xc8e6c9, 1.2, 1.0, 0.4, 0.6, -0.8, false);
-    g.effects.shockwave(b.x, b.z, 1.6, 0x66bb6a, 0.45);
-    g.audio.skillPoint();
+    g.flushSimEvents();
     g.hooks.onState();
   }
 }
 
-/** v0.8 mage spell bar. */
+/** v0.8 mage spell bar & Gear L gadgets/consumables. */
 export function tryAbility(g: Game, id: string): void {
   if (g.screen !== 'playing' || !g.sim || g.sim.ambient) return;
   if (g.sim.tryAbility(id)) {
@@ -168,7 +165,6 @@ export function tryAbility(g: Game, id: string): void {
       g.teachSticky = false;
     }
     g.flushSimEvents();
-    g.audio.ultimate();
     g.hooks.onState();
   } else if (g.sim.player.manaDeniedT > 0) {
     g.hooks.onToast?.(t().manaEmpty ?? '魔力唔夠！');
@@ -262,12 +258,14 @@ export function handleEvent(g: Game, e: SimEvent): void {
         g.hitStop = Math.max(g.hitStop, 0.09);
         g.vg.f = Math.max(g.vg.f, 0.7);
         g.audio.shockwave();
+        g.showSkillCallout(t().ultStr, '#ffb74d', 1.45);
         haptic([60, 30, 90], 0);
       } else if (e.kind === 'spd') {
         fx.spray(e.x, e.z, -e.dx, -e.dz, 14, 0x80deea, 3);
         cam.punchFov(9);
         cam.kickCamera(e.dx, e.dz, 2.2);
         g.audio.dash();
+        g.showSkillCallout(t().ultSpd, '#80deea', 1.45);
         haptic(30, 0);
       } else {
         // STA Iron Stance
@@ -275,9 +273,79 @@ export function handleEvent(g: Game, e: SimEvent): void {
         fx.puff(e.x, 0.4, e.z, 16, 0xffe082, 2.2, 1.0, 0.5);
         g.vg.b = 0.85;
         g.audio.sense();
+        g.showSkillCallout(t().ultSta, '#ffd54f', 1.45);
         haptic([20, 30, 40], 0);
       }
       break;
+    case 'skillFx': {
+      const dict = t();
+      if (e.kind === 'chargedShove') {
+        fx.shockwave(e.x, e.z, 1.55, 0xffca28, 0.38);
+        fx.puff(e.x, 0.75, e.z, 12, 0xffe082, 2.6, 1.05, 0.42);
+        cam.addTrauma(0.24);
+        cam.punchFov(3.5);
+        g.audio.skillPop('chargedShove');
+        g.showSkillCallout(dict.fxCharged, '#ffd54f', 1.2);
+        haptic(28, 0);
+      } else if (e.kind === 'groundPound') {
+        const r = e.r ?? TUNING.skills.groundPoundRadius;
+        fx.shockwave(e.x, e.z, r, 0xff9800, 0.52);
+        fx.shockwave(e.x, e.z, r * 0.58, 0xffffff, 0.28);
+        fx.puff(e.x, 0.25, e.z, 22, 0xffb74d, 3.8, 1.25, 0.55, 0.5);
+        cam.addTrauma(0.48);
+        cam.punchFov(5);
+        g.hitStop = Math.max(g.hitStop, 0.055);
+        g.audio.skillPop('groundPound');
+        g.showSkillCallout(dict.fxPound, '#ff9800', 1.35);
+        haptic([35, 25, 55], 0);
+      } else if (e.kind === 'split') {
+        fx.shockwave(e.x, e.z, 1.2, 0xff80ab, 0.34);
+        fx.puff(e.x, 0.9, e.z, 10, 0xff80ab, 2.2, 1.0, 0.4);
+        g.audio.skillPop('split');
+        g.showSkillCallout(dict.fxSplit, '#ff80ab', 1.15);
+        haptic(18, 0);
+      } else if (e.kind === 'hurdle') {
+        fx.puff(e.x, 0.35, e.z, 8, 0x4dd0e1, 1.6, 0.85, 0.35, 1.2);
+        g.audio.skillPop('hurdle');
+        g.showSkillCallout(dict.fxHurdle, '#4dd0e1', 0.95);
+        haptic(12, 0);
+      } else if (e.kind === 'leap') {
+        const p = sim.player;
+        fx.shockwave(e.x, e.z, 1.45, 0x4dd0e1, 0.4);
+        fx.spray(e.x, e.z, -p.faceX, -p.faceZ, 12, 0x80deea, 2.6);
+        cam.punchFov(5.5);
+        cam.kickCamera(p.faceX, p.faceZ, 1.2);
+        g.audio.dash();
+        g.showSkillCallout(dict.skLeap, '#4dd0e1', 1.2);
+        haptic(22, 0);
+      } else if (e.kind === 'secondWind') {
+        // Stamina bloom — vibrant emerald ring + rising sparks.
+        fx.puff(e.x, 0.9, e.z, 18, 0x81c784, 2.1, 1.3, 0.58, 1.5, -1.4);
+        fx.puff(e.x, 0.5, e.z, 12, 0xc8e6c9, 1.3, 1.0, 0.42, 0.7, -0.8, false);
+        fx.shockwave(e.x, e.z, 1.8, 0x66bb6a, 0.48);
+        g.audio.skillPoint();
+        g.showSkillCallout(dict.skSecondWind, '#69f0ae', 1.3);
+        haptic([18, 25, 25], 0);
+      } else if (e.kind === 'rush') {
+        fx.puff(e.x, 0.55, e.z, 8, 0xffb74d, 1.9, 0.95, 0.36, 0.7);
+        g.audio.skillPop('rush');
+        g.showSkillCallout(dict.fxRush, '#ffb74d', 1.0);
+      }
+      break;
+    }
+    case 'rusherBump': {
+      cam.addTrauma(0.38);
+      cam.kickCamera(e.dx, e.dz, 2.0);
+      g.hitStop = Math.max(g.hitStop, 0.045);
+      g.vg.r = Math.max(g.vg.r, 0.55);
+      fx.puff(e.x, 0.9, e.z, 10, 0xff5252, 2.2, 1.1, 0.42);
+      fx.puff(e.x, 0.85, e.z, 6, 0xffffff, 1.8, 0.9, 0.32);
+      g.player.punch(3.0);
+      g.audio.thud(2.2);
+      g.showSkillCallout(t().fxLai, '#ff5252', 1.35);
+      haptic([25, 25, 45], 0);
+      break;
+    }
     case 'milestone': {
       const b = sim.player.body;
       fx.puff(b.x, 0.2, b.z, 8, 0x69f0ae, 1.6, 0.9, 0.5, 1.5);
@@ -308,27 +376,34 @@ export function handleEvent(g: Game, e: SimEvent): void {
       const line = e.ability.startsWith('iw') || e.ability.startsWith('ig') || e.ability.startsWith('wg')
         ? e.ability.slice(0, 2)
         : e.ability.slice(0, 1);
+      const sp = spellById(e.ability);
+      const spLabel = sp ? (getLang() === 'en' ? sp.nameEn : sp.nameZh) : e.ability;
       if (line === 'w') {
         // Wind: gust streaks / cone lane — people shoved sideways.
         fx.gust(e.x, e.z, dx, dz, e.r ?? 2.6, e.w ?? 0.9, 0x00897b);
         g.paintWindShove(e.x, e.z, dx, dz, e.r ?? 2.6, e.w ?? 0.9);
-        cam.addTrauma(0.05);
-        cam.kickCamera(dx, dz, 0.45);
-        g.audio.dash();
+        cam.addTrauma(0.08);
+        cam.kickCamera(dx, dz, 0.6);
+        cam.punchFov(2.5);
+        g.audio.windCast();
+        g.showSkillCallout(spLabel, '#4db6ac', 1.15);
       } else if (line === 'wg') {
         // Wind+grav: funnel pull into a thin hard lane.
         fx.funnelGust(e.x, e.z, dx, dz, e.r ?? 2.6, e.w ?? 0.9);
         g.paintSquash(e.x, e.z, e.r ?? 2.6, 0.55);
-        cam.addTrauma(0.07);
-        cam.kickCamera(dx, dz, 0.7);
-        g.audio.dash();
+        cam.addTrauma(0.1);
+        cam.kickCamera(dx, dz, 0.85);
+        cam.punchFov(3);
+        g.audio.windCast();
+        g.showSkillCallout(spLabel, '#80cbc4', 1.2);
       } else if (line === 'iw') {
         // Cool Breeze: persistent geometric ice array + people leave the zone.
         fx.coldPool(e.x, e.z, e.r ?? 2.2, true);
         fx.iceArray(e.x, e.z, e.r ?? 2.2, 2.6);
         g.paintIceTint(e.x, e.z, e.r ?? 2.2);
-        cam.addTrauma(0.05);
-        g.audio.sense();
+        cam.addTrauma(0.07);
+        g.audio.iceCast();
+        g.showSkillCallout(spLabel, '#80deea', 1.2);
       } else if (line === 'ig') {
         // Ice+grav: freezing sink — frost + amber pillars on frozen targets.
         fx.freezingSink(e.x, e.z, e.r ?? 2.2);
@@ -336,28 +411,38 @@ export function handleEvent(g: Game, e: SimEvent): void {
         g.paintSinkPillars(e.x, e.z, e.r ?? 2.2);
         g.paintSquash(e.x, e.z, e.r ?? 2.2, 1.1);
         g.paintIceTint(e.x, e.z, e.r ?? 2.2);
-        cam.addTrauma(0.04);
-        g.audio.sense();
+        cam.addTrauma(0.1);
+        g.audio.iceCast();
+        g.audio.gravCast();
+        g.showSkillCallout(spLabel, '#90caf9', 1.25);
       } else if (line === 'i') {
         // Pure ice: frost crystals on floor + icy body tint / freeze shell.
         fx.coldPool(e.x, e.z, e.r ?? 2.2, false);
         g.paintFreezeShells(e.x, e.z, e.r ?? 2.2);
         g.paintIceTint(e.x, e.z, e.r ?? 2.2);
         if (e.hold) g.paintFreezeShells(e.x, e.z, e.r ?? 2.2);
-        cam.addTrauma(0.03);
-        g.audio.sense();
+        cam.addTrauma(0.06);
+        g.audio.iceCast();
+        g.showSkillCallout(spLabel, '#81d4fa', 1.15);
       } else if (line === 'g' || e.el === 'grav') {
-        // Gravity: her own weight — downward squash / sink / pull on her.
+        // Gravity: heavy slam shockwave + crowd squash + her own weight anchor.
+        const r = e.r ?? 1.85;
         fx.weightOn(e.x, e.z);
-        g.player.punch(2.2);
-        cam.addTrauma(0.04);
-        g.audio.sense();
+        fx.shockwave(e.x, e.z, r, 0xffb74d, 0.45);
+        fx.puff(e.x, 0.35, e.z, 12, 0xffcc80, 2.2, 1.0, 0.42);
+        g.paintSquash(e.x, e.z, r, 0.95);
+        g.player.punch(2.4);
+        cam.addTrauma(0.14);
+        cam.punchFov(2.5);
+        g.audio.gravCast();
+        g.showSkillCallout(spLabel, '#ffb74d', 1.2);
       } else {
         const colors: Record<string, number> = { wind: 0x80cbc4, ice: 0x81d4fa, grav: 0xffb74d };
         fx.puff(e.x, 0.9, e.z, 10, colors[e.el] ?? 0xce93d8, 1.6, 1.1, 0.45);
         cam.addTrauma(0.06);
+        g.showSkillCallout(spLabel, '#ce93d8', 1.15);
       }
-      haptic(14, 0);
+      haptic(16, 0);
       break;
     }
     case 'chain': {
@@ -381,8 +466,13 @@ export function handleEvent(g: Game, e: SimEvent): void {
       const face = sim.player;
       const fl = Math.hypot(face.faceX, face.faceZ) || 1;
       fx.gadgetFx(e.id, e.x, e.z, face.faceX / fl, face.faceZ / fl);
-      cam.addTrauma(0.04);
-      haptic(10, 0);
+      const item = itemDef(e.id);
+      const label = item ? (getLang() === 'en' ? item.nameEn : item.nameZh) : e.id;
+      g.audio.techGadget(e.id);
+      g.showSkillCallout(label, '#39ff8a', 1.2);
+      cam.addTrauma(e.id === 'D5' ? 0.1 : 0.06);
+      if (e.id === 'D5') cam.kickCamera(face.faceX / fl, face.faceZ / fl, 0.65);
+      haptic(14, 0);
       break;
     }
     case 'coins':

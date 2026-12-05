@@ -91,6 +91,8 @@ export function makeAgent(cs: CrowdState, kind: PassengerKind, x: number, z: num
     plantArm: 0,
     strollX: x,
     strollZ: z,
+    rusherChargeUntil: -1,
+    rusherHitCd: 0,
   };
   // Hurdle hops the suitcase only; the owner still blocks (keeps L100 luggage walls honest).
   // Leap still clears a squatter while he is walking — the tag stays on.

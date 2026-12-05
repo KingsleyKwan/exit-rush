@@ -235,21 +235,22 @@ export class GameAudio {
   }
 
   /**
-   * Japanese line, then English. Original speech of the parody name only.
+   * Cantonese line, then English. Original speech of the parody name only.
    * Does not wait, and does not hold the doors — both lines are queued and the run continues.
    * A later `stopVoice` drops anything still queued.
    */
-  stationCall(ja: string, en: string): void {
+  stationCall(zh: string, en: string): void {
     this.stopVoice();
     const gen = this.voiceGen;
     if (!this.unlocked || this.settings.muted || this.settings.sfx <= 0.01 || !window.speechSynthesis) return;
-    if (!ja && !en) return;
-    // One soft bell as the announcement starts. Not a departure melody.
-    this.tone(1046.5, 0.08, 'sine', 0.035);
+    if (!zh && !en) return;
+    // Two-tone original HCR station bell (not any real operator chime).
+    this.tone(880, 0.1, 'sine', 0.04);
+    this.tone(1174.66, 0.14, 'sine', 0.038, 0.1);
     // Chrome drops an utterance spoken in the same turn as cancel().
     window.setTimeout(() => {
       if (gen !== this.voiceGen || this.settings.muted || this.settings.sfx <= 0.01) return;
-      if (ja) this.speakQueued(ja, 'ja-JP');
+      if (zh) this.speakQueued(zh, 'zh-HK');
       if (en) this.speakQueued(en, 'en-GB');
     }, 40);
   }
@@ -505,6 +506,60 @@ export class GameAudio {
     this.tone(90, 0.09, 'square', 0.05);
     this.tone(70, 0.12, 'sawtooth', 0.035, 0.05, 40);
     this.noise(0.1, 0.08, 180, 1.2, 0.02, 60);
+  }
+  /** Matte-black platform screen door sliding shut + rubber seal thud. */
+  doorSlideClose(): void {
+    this.noise(0.32, 0.09, 520, 0.9, 0, 210);
+    this.tone(110, 0.1, 'sine', 0.055, 0.28, 52);
+    this.noise(0.06, 0.08, 140, 2.0, 0.3);
+  }
+  /** Matte-black platform screen door chime + pneumatic slide open. */
+  doorSlideOpen(): void {
+    this.tone(740, 0.08, 'sine', 0.035);
+    this.tone(988, 0.12, 'sine', 0.035, 0.07);
+    this.noise(0.34, 0.09, 320, 0.85, 0.04, 780);
+  }
+  /** Katie Wind spell: airy sweeping gust. */
+  windCast(): void {
+    this.noise(0.38, 0.17, 450, 1.3, 0, 1800);
+    this.tone(520, 0.22, 'triangle', 0.035, 0, 920);
+  }
+  /** Katie Ice spell: crystalline frost chime. */
+  iceCast(): void {
+    [1318.5, 1568, 2093].forEach((f, i) => this.tone(f, 0.28, 'sine', 0.04, i * 0.045));
+    this.noise(0.24, 0.07, 2600, 2.2, 0, 1200);
+  }
+  /** Katie Gravity spell: heavy bass drop pulse. */
+  gravCast(): void {
+    this.tone(145, 0.32, 'sine', 0.13, 0, 48);
+    this.tone(95, 0.28, 'triangle', 0.07, 0.03, 42);
+    this.noise(0.18, 0.1, 220, 1.1, 0, 80);
+  }
+  /** Gear L gadget activation: crisp servo / turbine beep. */
+  techGadget(id: string): void {
+    if (id === 'D5') {
+      this.noise(0.34, 0.15, 700, 1.1, 0, 2200);
+      this.tone(360, 0.18, 'sawtooth', 0.035, 0, 720);
+    } else {
+      this.tone(620, 0.06, 'square', 0.03);
+      this.tone(930, 0.09, 'triangle', 0.04, 0.055);
+    }
+  }
+  /** Hero skill proc SFX (charged shove, ground pound, hurdle, split, rush). */
+  skillPop(kind: string): void {
+    if (kind === 'groundPound') {
+      this.shockwave();
+    } else if (kind === 'chargedShove') {
+      this.tone(210, 0.16, 'sawtooth', 0.07, 0, 85);
+      this.noise(0.22, 0.18, 650, 0.8, 0, 160);
+    } else if (kind === 'split') {
+      this.tone(740, 0.08, 'triangle', 0.05, 0, 320);
+      this.tone(1180, 0.1, 'sine', 0.04, 0.04, 520);
+    } else if (kind === 'hurdle') {
+      this.tone(380, 0.12, 'sine', 0.045, 0, 780);
+    } else if (kind === 'rush') {
+      this.tone(420, 0.11, 'triangle', 0.038, 0, 680);
+    }
   }
 }
 function pickVoice(voices: SpeechSynthesisVoice[], lang: string): SpeechSynthesisVoice | undefined {
